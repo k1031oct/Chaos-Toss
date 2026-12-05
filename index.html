@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1B2A24" />
+    <meta
+      name="description"
+      content="CHAOS TOSS [SERIES 02/06] — 紙を丸めて、風を読んで、シュールな学園の的へ投げ込む物理マイクロゲーム"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231B2A24'/%3E%3Cpath d='M18 34l6-12 10-4 12 6 4 12-6 10-12 4-10-6z' fill='%23F4F1EA' stroke='%23F2B705' stroke-width='2.5'/%3E%3Cpath d='M24 30l10 6 8-8M30 44l4-8' stroke='%23B8C4BE' stroke-width='2' fill='none'/%3E%3C/svg%3E"
+    />
+    <title>CHAOS TOSS [02/06] — SURREAL SCHOOL LAB</title>
+    <style>
+      :root {
+        --bg-primary: #1B2A24;
+        --bg-surface: #24362F;
+        --bg-elevated: #2F453C;
+        --text-primary: #F4F1EA;
+        --text-secondary: #B8C4BE;
+        --border-chalk: rgba(244, 241, 234, 0.28);
+        --accent-primary: #F2B705;
+        --accent-danger: #E05A47;
+        --accent-physics: #4CC9F0;
+        --accent-success: #52B788;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        touch-action: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-family: 'Hiragino Maru Gothic ProN', 'BIZ UDGothic', 'Yu Gothic UI', system-ui, sans-serif;
+      }
+      #world-canvas {
+        position: fixed;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+        pointer-events: none;
+      }
+      #game-canvas {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world-canvas" aria-hidden="true"></canvas>
+    <canvas id="game-canvas" tabindex="0"></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
