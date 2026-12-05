@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>PAPER TOSS CHAOS — 4D SPACE MICRO-GAMES [05/06]</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #1B2A24;
+      --bg-surface: #24362F;
+      --bg-elevated: #2F453C;
+      --text-primary: #F4F1EA;
+      --text-secondary: #B8C4BE;
+      --border-chalk: rgba(244, 241, 234, 0.28);
+      --accent-primary: #F2B705;
+      --accent-danger: #E05A47;
+      --accent-physics: #4CC9F0;
+      --accent-success: #52B788;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .font-mono-gauge {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .chalk-border {
+      border: 1.5px solid var(--border-chalk);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+    }
+
+    .chalk-btn {
+      background-color: var(--bg-surface);
+      border: 1.5px solid var(--border-chalk);
+      color: var(--text-primary);
+      transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+      cursor: pointer;
+    }
+
+    .chalk-btn:hover:not(:disabled) {
+      background-color: var(--bg-elevated);
+      border-color: rgba(244, 241, 234, 0.72);
+    }
+
+    .chalk-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .chalk-btn.active {
+      border-color: var(--accent-primary);
+      background-color: rgba(242, 183, 5, 0.18);
+      color: var(--accent-primary);
+    }
+
+    .chalk-shadow {
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background-color: #1B2A24;
+    }
+
+    /* Custom Scrollbar for Shop Modal */
+    .chalk-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .chalk-scroll::-webkit-scrollbar-thumb {
+      background: rgba(244, 241, 234, 0.28);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen overflow-hidden bg-[#1B2A24] relative">
+
+  <!-- Full-Viewport Interactive 3D Perspective Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Hidden File Input for Custom Image Crumple Import -->
+  <input id="input-custom-img" type="file" accept="image/*" class="hidden" />
+
+  <!-- Top Minimal Blackboard HUD (Height: 48px) -->
+  <header class="fixed top-0 left-0 right-0 h-12 px-2.5 sm:px-3 flex items-center justify-between bg-[#24362F]/95 border-b border-[#F4F1EA]/25 z-20">
+    <!-- Left: Series Badge & Title -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <span class="px-1.5 py-0.5 text-[10px] font-mono-gauge font-bold rounded bg-[#F2B705]/20 text-[#F2B705] border border-[#F2B705]/45">
+        05/06
+      </span>
+      <h1 class="text-xs sm:text-base font-extrabold tracking-wider text-[#F4F1EA] chalk-shadow">
+        PAPER TOSS CHAOS
+      </h1>
+    </div>
+
+    <!-- Center: Stage / Score / PT Gauges -->
+    <div class="flex items-center gap-2.5 sm:gap-5 font-mono-gauge text-[11px] sm:text-sm">
+      <div class="flex items-center gap-1">
+        <span class="text-[#B8C4BE] text-[9px] sm:text-[10px]">STG</span>
+        <span id="hud-stage" class="font-bold text-[#4CC9F0]">1/5</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <span class="text-[#B8C4BE] text-[9px] sm:text-[10px]">PT</span>
+        <span id="hud-pt" class="font-bold text-[#F2B705]">300</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-1">
+        <span class="text-[#B8C4BE] text-[10px]">TRY</span>
+        <span id="hud-tries" class="font-bold text-[#F4F1EA]">1</span>
+      </div>
+    </div>
+
+    <!-- Right: Shop, Audio, Research Mode -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-open-shop" class="chalk-btn h-8 px-2.5 rounded-lg flex items-center gap-1 font-mono-gauge text-[11px] font-bold text-[#F2B705]" aria-label="Paper Shop">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+          <line x1="3" y1="6" x2="21" y2="6"/>
+          <path d="M16 10a4 4 0 0 1-8 0"/>
+        </svg>
+        <span class="hidden sm:inline">SHOP</span>
+      </button>
+
+      <button id="btn-sound" class="chalk-btn w-8 h-8 rounded-lg flex items-center justify-center" aria-label="Audio Toggle">
+        <svg id="icon-sound-on" class="w-4 h-4 text-[#F4F1EA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <svg id="icon-sound-off" class="w-4 h-4 text-[#E05A47] hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <line x1="23" y1="9" x2="17" y2="15"/>
+          <line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+      </button>
+
+      <button id="btn-research" class="chalk-btn w-8 h-8 rounded-lg flex items-center justify-center" aria-label="Research Mode">
+        <svg class="w-4 h-4 text-[#4CC9F0]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          <path d="M8 11h6M11 8v6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Stage Selector & Wind / Rule Visual Strip (Non-Verbal Icons) -->
+  <div class="fixed left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 z-10 pointer-events-none" style="top: 56px;">
+    <!-- Stage Switcher Pills -->
+    <div class="pointer-events-auto flex items-center gap-1 bg-[#24362F]/90 chalk-border rounded-xl p-1">
+      <button data-stg="0" class="stg-btn chalk-btn active w-8 h-8 rounded-lg flex items-center justify-center text-base" title="Stage 1: Flame Pillar">🔥</button>
+      <button data-stg="1" class="stg-btn chalk-btn w-8 h-8 rounded-lg flex items-center justify-center text-base" title="Stage 2: Fluffy Cushion">🛋️</button>
+      <button data-stg="2" class="stg-btn chalk-btn w-8 h-8 rounded-lg flex items-center justify-center text-base" title="Stage 3: Oil Frying Pan">🍳</button>
+      <button data-stg="3" class="stg-btn chalk-btn w-8 h-8 rounded-lg flex items-center justify-center text-base" title="Stage 4: River & UFO">🌊</button>
+      <button data-stg="4" class="stg-btn chalk-btn w-8 h-8 rounded-lg flex items-center justify-center text-base" title="Stage 5: Chaos Bed">🛏️</button>
+    </div>
+
+    <!-- Right Visual Rule Badge & Wind Meter -->
+    <div class="pointer-events-auto flex items-center gap-2 bg-[#24362F]/90 chalk-border rounded-xl px-2.5 py-1.5 font-mono-gauge text-xs">
+      <!-- Target Type Visual Icon (Burn/Drop vs Land/Stop) -->
+      <div id="rule-icon-badge" class="flex items-center gap-1.5 pr-2 border-r border-[#F4F1EA]/20">
+        <span id="rule-emoji" class="text-base">🔥</span>
+        <span id="rule-tag" class="text-[11px] font-bold text-[#E05A47]">BURN</span>
+      </div>
+      <!-- Wind Vector Indicator -->
+      <div class="flex items-center gap-1.5">
+        <svg id="wind-arrow-svg" class="w-4 h-4 text-[#4CC9F0] transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <polyline points="14 6 20 12 14 18"/>
+        </svg>
+        <span id="hud-wind" class="font-bold text-[#4CC9F0] w-10 text-right">2.4</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Enchantment / Buff Floating Pill (Shown when Custom Image Imported) -->
+  <div id="enchant-banner" class="hidden fixed left-1/2 -translate-x-1/2 z-10 pointer-events-none flex items-center gap-1.5 bg-[#24362F]/95 chalk-border border-[#F2B705]/60 rounded-full px-3 py-1 font-mono-gauge text-[11px] font-bold text-[#F2B705]" style="top: 106px;">
+    <span id="enchant-icon">✨</span>
+    <span id="enchant-code">PASSION</span>
+  </div>
+
+  <!-- Bottom Compact Action Dock (Animal Paper + Image Import + Crumple Density + Material Pill) -->
+  <div class="fixed bottom-3 left-2.5 right-2.5 flex flex-wrap items-end justify-between gap-2 z-10 pointer-events-none">
+    <!-- Left: Animal Silhouette Paper & Custom Image Upload -->
+    <div class="pointer-events-auto flex items-center gap-1 bg-[#24362F]/92 chalk-border rounded-xl p-1">
+      <button data-animal="crane" class="animal-btn chalk-btn active w-9 h-9 rounded-lg flex items-center justify-center text-base" title="Crane">🦢</button>
+      <button data-animal="frog" class="animal-btn chalk-btn w-9 h-9 rounded-lg flex items-center justify-center text-base" title="Frog (Bouncy)">🐸</button>
+      <button data-animal="penguin" class="animal-btn chalk-btn w-9 h-9 rounded-lg flex items-center justify-center text-base" title="Penguin (Glide/Skip)">🐧</button>
+      <button data-animal="cat" class="animal-btn chalk-btn w-9 h-9 rounded-lg flex items-center justify-center text-base" title="Cat">🐱</button>
+      <button id="btn-upload-img" class="chalk-btn h-9 px-2.5 rounded-lg flex items-center gap-1 text-[#4CC9F0] font-mono-gauge text-[11px] font-bold" title="Import Custom Image">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+        <span class="hidden sm:inline">IMG</span>
+      </button>
+    </div>
+
+    <!-- Right: Crumple Tightness & Equipped Material -->
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-[#24362F]/92 chalk-border rounded-xl p-1.5">
+      <!-- Crumple Squeeze Level (LOOSE / MID / TIGHT) -->
+      <div class="flex items-center gap-1 pr-1.5 border-r border-[#F4F1EA]/20">
+        <button data-crumple="0.25" class="crumple-btn chalk-btn w-8 h-8 rounded-lg flex items-center justify-center" title="Loose Crumple">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12 2 19 6 22 14 16 21 7 20 2 13 5 5"/>
+          </svg>
+        </button>
+        <button data-crumple="0.6" class="crumple-btn chalk-btn active w-8 h-8 rounded-lg flex items-center justify-center" title="Medium Crumple">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="12 3 19 8 17 18 7 19 4 10"/>
+          </svg>
+        </button>
+        <button data-crumple="0.95" class="crumple-btn chalk-btn w-8 h-8 rounded-lg flex items-center justify-center" title="Tight Crumple">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="7"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Equipped Paper Material Quick Button -->
+      <button id="btn-quick-mat" class="chalk-btn h-8 px-2.5 rounded-lg flex items-center gap-1.5 font-mono-gauge text-[11px] font-bold">
+        <span id="dot-mat-color" class="w-2.5 h-2.5 rounded-full bg-[#F4F1EA] border border-[#1B2A24]"></span>
+        <span id="label-mat-name">TISSUE</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Paper Material Shop Modal -->
+  <div id="shop-modal" class="hidden fixed inset-0 bg-[#1B2A24]/80 flex items-center justify-center p-4 z-30">
+    <div class="bg-[#24362F] chalk-border rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[82vh] flex flex-col gap-3">
+      <div class="flex items-center justify-between border-b border-[#F4F1EA]/20 pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🛍️</span>
+          <h2 class="font-mono-gauge font-extrabold text-sm sm:text-base tracking-wider text-[#F4F1EA]">PAPER SHOP</h2>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="font-mono-gauge font-bold text-sm text-[#F2B705]"><span id="shop-pt">300</span> PT</span>
+          <button id="btn-close-shop" class="chalk-btn w-8 h-8 rounded-lg flex items-center justify-center text-[#B8C4BE]">✕</button>
+        </div>
+      </div>
+
+      <div id="shop-list" class="flex flex-col gap-2 overflow-y-auto chalk-scroll pr-1">
+        <!-- Dynamically Populated Paper Cards -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Red-Pen Hanamaru Grading Result Overlay -->
+  <div id="result-overlay" class="hidden fixed inset-0 bg-[#1B2A24]/75 flex items-center justify-center p-4 z-30">
+    <div class="bg-[#24362F] chalk-border rounded-2xl p-6 max-w-sm w-full flex flex-col items-center gap-4">
+      <div class="w-full flex items-center justify-between text-xs font-mono-gauge text-[#B8C4BE]">
+        <span>SERIES 05/06</span>
+        <span id="res-tag" class="px-2 py-0.5 rounded bg-[#52B788]/20 text-[#52B788] font-bold">CLEAR!</span>
+      </div>
+
+      <!-- Red Pen Hanamaru Stamp -->
+      <div class="relative flex items-center justify-center my-1">
+        <svg id="res-stamp-svg" class="w-28 h-28 text-[#E05A47]" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3.6">
+          <path d="M50 8 C62 2, 74 10, 74 22 C86 22, 94 34, 88 46 C96 56, 90 70, 78 72 C78 84, 66 94, 54 88 C44 96, 30 90, 28 78 C16 78, 8 66, 14 54 C6 44, 12 30, 24 28 C24 16, 36 6, 48 12 Z" stroke-opacity="0.75"/>
+          <circle cx="50" cy="50" r="28" stroke-width="3.5"/>
+          <circle cx="50" cy="50" r="22" stroke-width="1.8" stroke-dasharray="4 3"/>
+        </svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center font-mono-gauge">
+          <span id="res-score" class="text-xl font-extrabold text-[#F4F1EA]">+180</span>
+          <span class="text-[10px] font-bold text-[#F2B705]">PT</span>
+        </div>
+      </div>
+
+      <!-- Trick Shot Badges -->
+      <div id="res-badges" class="flex flex-wrap justify-center gap-1.5 font-mono-gauge text-[10px]"></div>
+
+      <div class="w-full flex gap-2">
+        <button id="btn-res-retry" class="chalk-btn flex-1 py-2.5 rounded-xl font-mono-gauge font-bold text-xs">
+          RETRY
+        </button>
+        <button id="btn-res-next" class="chalk-btn flex-1 py-2.5 rounded-xl font-mono-gauge font-extrabold text-xs bg-[#F2B705] text-[#1B2A24] border-[#F2B705]">
+          NEXT ▶
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-Verbal Toast Notification -->
+  <div id="toast-box" class="hidden fixed top-28 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-[#24362F] border border-[#F2B705] font-mono-gauge font-bold text-xs text-[#F2B705] shadow-lg pointer-events-none">
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. Paper Materials Catalog (Mass, Drag/Alpha, Bounce, Fireproof, Waterproof)
+      // =========================================================================
+      const PAPER_MATERIALS = [
+        {
+          id: 'tissue',
+          name: 'TISSUE',
+          icon: '🧻',
+          cost: 0,
+          color: '#F4F1EA',
+          shade: '#D5CFC3',
+          mass: 0.48,
+          airAlpha: 1.55,      // High spatial air coupling (light, curves wildly)
+          bounce: 0.16,
+          fireproof: false,
+          waterproof: false,
+          thermalBoost: 1.0,
+          catCalm: false,
+          stats: { wt: 1, air: 5, bnc: 1 }
+        },
+        {
+          id: 'news',
+          name: 'NEWS',
+          icon: '📰',
+          cost: 60,
+          color: '#D7D5CE',
+          shade: '#A7A49C',
+          mass: 0.85,
+          airAlpha: 1.05,
+          bounce: 0.34,
+          fireproof: false,
+          waterproof: false,
+          thermalBoost: 1.0,
+          catCalm: false,
+          stats: { wt: 2, air: 3, bnc: 2 }
+        },
+        {
+          id: 'washi',
+          name: 'WASHI',
+          icon: '📜',
+          cost: 100,
+          color: '#F5EBD6',
+          shade: '#D5C5A3',
+          mass: 0.65,
+          airAlpha: 1.32,
+          bounce: 0.06,        // Soft landing for cushion/bed pin-stop
+          fireproof: false,
+          waterproof: false,
+          thermalBoost: 1.1,
+          catCalm: true,       // Matatabi-scented calm aura!
+          stats: { wt: 2, air: 4, bnc: 1 }
+        },
+        {
+          id: 'copy',
+          name: 'CARD',
+          icon: '📄',
+          cost: 120,
+          color: '#FFFFFF',
+          shade: '#CFD4D8',
+          mass: 1.25,
+          airAlpha: 0.62,
+          bounce: 0.62,        // High bounce
+          fireproof: false,
+          waterproof: false,
+          thermalBoost: 0.9,
+          catCalm: false,
+          stats: { wt: 4, air: 2, bnc: 4 }
+        },
+        {
+          id: 'baking',
+          name: 'WAX',
+          icon: '🧈',
+          cost: 160,
+          color: '#EFEAD8',
+          shade: '#C6BFA7',
+          mass: 0.95,
+          airAlpha: 0.88,
+          bounce: 0.44,
+          fireproof: true,
+          waterproof: true,    // Skips across water & oil!
+          thermalBoost: 0.85,
+          catCalm: false,
+          stats: { wt: 3, air: 3, bnc: 3 }
+        },
+        {
+          id: 'gold',
+          name: 'GOLD',
+          icon: '✨',
+          cost: 220,
+          color: '#F2C94C',
+          shade: '#B88917',
+          mass: 1.10,
+          airAlpha: 0.95,
+          bounce: 0.48,
+          fireproof: true,
+          waterproof: true,
+          thermalBoost: 2.1,   // Reflects heat, huge thermal updraft surf
+          catCalm: false,
+          stats: { wt: 3, air: 4, bnc: 3 }
+        },
+        {
+          id: 'foil',
+          name: 'FOIL',
+          icon: '🪙',
+          cost: 280,
+          color: '#CFD8DC',
+          shade: '#78909C',
+          mass: 2.40,
+          airAlpha: 0.16,      // Ignores wind, smashes cat paw!
+          bounce: 0.56,
+          fireproof: true,
+          waterproof: true,
+          thermalBoost: 0.35,
+          catCalm: false,
+          smashCat: true,
+          stats: { wt: 5, air: 1, bnc: 4 }
+        }
+      ];
+
+      // =========================================================================
+      // 2. Animal Paper Templates (固有シルエット & 物理クセ)
+      // =========================================================================
+      const ANIMAL_TEMPLATES = {
+        crane:   { id: 'crane',   emoji: '🦢', bounceMul: 1.0,  glideLift: 0.18, skipMul: 1.0,  colorTint: '#F4F1EA' },
+        frog:    { id: 'frog',    emoji: '🐸', bounceMul: 1.55, glideLift: 0.05, skipMul: 1.15, colorTint: '#D8F3DC' },
+        penguin: { id: 'penguin', emoji: '🐧', bounceMul: 0.85, glideLift: 0.10, skipMul: 1.65, colorTint: '#E0F2FE' },
+        cat:     { id: 'cat',     emoji: '🐱', bounceMul: 0.72, glideLift: 0.12, skipMul: 0.95, colorTint: '#FEF3C7' }
+      };
+
+      // =========================================================================
+      // 3. Random Custom Image Enchantments (Gacha Effects)
+      // =========================================================================
+      const IMAGE_ENCHANTS = [
+        { id: 'cursed',  code: 'CURSED ART',   icon: '👁️', desc: 'VORTEX + SCARES CAT' },
+        { id: 'passion', code: 'PASSION FIRE', icon: '🔥', desc: 'SELF UPDRAFT' },
+        { id: 'heavy',   code: 'HEAVY MASTER', icon: '🏛️', desc: '2X MASS + SMASH' },
+        { id: 'stealth', code: 'STEALTH CAMO', icon: '👻', desc: 'BYPASS OBSTACLES' },
+        { id: 'clone',   code: 'COPY & PASTE', icon: '👯', desc: 'TRIPLE SPLIT SHOT' }
+      ];
+
+      // =========================================================================
+      // 4. Chaos Stages (Disposal/Burn vs Pin-Stop + Homage Obstacles)
+      // =========================================================================
+      const STAGES = [
+        {
+          id: 0,
+          name: 'FLAME PILLAR',
+          emoji: '🔥',
+          ruleType: 'dispose', // Burn inside flame pillar
+          ruleTag: 'BURN',
+          ruleColor: '#E05A47',
+          target: { kind: 'flame', x: 0.0, y: 0.0, z: 9.2, r: 1.35, updraft: 8.6 },
+          wind: { baseX: -2.4, gustAmp: 1.3, freq: 0.7, fanSide: 1 },
+          obstacles: []
+        },
+        {
+          id: 1,
+          name: 'FLUFFY CUSHION',
+          emoji: '🛋️',
+          ruleType: 'pinstop', // Land & stop gently on cushion
+          ruleTag: 'STOP',
+          ruleColor: '#52B788',
+          target: { kind: 'cushion', x: 0.2, y: 0.0, z: 8.5, r: 1.55, sinkBounce: 0.25 },
+          wind: { baseX: 1.8, gustAmp: 0.9, freq: 0.55, fanSide: -1 },
+          obstacles: [
+            { kind: 'roomba', x: -2.0, y: 0.0, z: 5.5, vx: 2.2, rangeX: 3.4, r: 0.75 }
+          ]
+        },
+        {
+          id: 2,
+          name: 'OIL FRYING PAN',
+          emoji: '🍳',
+          ruleType: 'dispose', // Dive into oil pan (rim fire = foul)
+          ruleTag: 'FRY',
+          ruleColor: '#F2B705',
+          target: { kind: 'pan', x: -0.35, y: 0.3, z: 9.0, r: 1.25, rimR: 1.85 },
+          wind: { baseX: -1.6, gustAmp: 1.4, freq: 0.85, fanSide: 1 },
+          obstacles: [
+            { kind: 'cat', x: 1.85, y: 0.1, z: 6.4, r: 1.05, cooldown: 0, swatAnim: 0 }
+          ]
+        },
+        {
+          id: 3,
+          name: 'RIVER & UFO',
+          emoji: '🌊',
+          ruleType: 'dispose', // Drop into flowing river stream
+          ruleTag: 'FLOAT',
+          ruleColor: '#4CC9F0',
+          target: { kind: 'river', x: 0.0, y: 0.0, z: 9.6, halfDepth: 1.75, flowX: 3.2 },
+          wind: { baseX: 2.8, gustAmp: 1.5, freq: 0.65, fanSide: -1 },
+          obstacles: [
+            { kind: 'ufo', x: -2.6, y: 4.3, z: 6.8, vx: 2.4, rangeX: 3.8, beamR: 1.15 }
+          ]
+        },
+        {
+          id: 4,
+          name: 'CHAOS BED',
+          emoji: '🛏️',
+          ruleType: 'pinstop', // Pin-stop in center of bed
+          ruleTag: 'STOP',
+          ruleColor: '#52B788',
+          target: { kind: 'bed', x: 0.0, y: 0.35, z: 10.2, halfW: 2.0, halfD: 1.75, centerR: 1.15 },
+          wind: { baseX: -3.1, gustAmp: 1.9, freq: 1.0, fanSide: 1 },
+          obstacles: [
+            { kind: 'cat', x: -2.0, y: 0.2, z: 6.0, r: 1.05, cooldown: 0, swatAnim: 0 },
+            { kind: 'ufo', x: 2.4, y: 4.5, z: 7.8, vx: -2.3, rangeX: 3.8, beamR: 1.15 },
+            { kind: 'roomba', x: 0.0, y: 0.0, z: 4.5, vx: 2.8, rangeX: 3.5, r: 0.72 }
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 5. Web Audio API Gritty Foley Synthesizer (Paper Crumple, Fire, Oil, Cat, UFO)
+      // =========================================================================
+      class ChaosAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) this.ctx = new AudioCtx();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          } catch (e) {}
+        }
+
+        playCrumple(tightness, isFoil) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const dur = 0.14 + tightness * 0.12;
+            const len = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              const t = i / len;
+              const crinkle = Math.sin(i * (isFoil ? 0.36 : 0.19)) * 0.4 + (Math.random() * 2 - 1) * 0.6;
+              const burst = (Math.sin(t * 28) > 0.1 ? 1.0 : 0.35);
+              data[i] = crinkle * burst * Math.sin(t * Math.PI);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(isFoil ? 2600 : 1200 + tightness * 900, now);
+            bp.Q.value = isFoil ? 3.5 : 1.8;
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.36, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+
+            src.connect(bp);
+            bp.connect(gain);
+            gain.connect(this.ctx.destination);
+            src.start(now);
+          } catch (e) {}
+        }
+
+        playThrow(power) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const dur = 0.18;
+            const len = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(320 + power * 280, now);
+            bp.frequency.exponentialRampToValueAtTime(980, now + dur);
+            bp.Q.value = 1.4;
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.28 + power * 0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+
+            src.connect(bp);
+            bp.connect(gain);
+            gain.connect(this.ctx.destination);
+            src.start(now);
+          } catch (e) {}
+        }
+
+        playBounce(soft) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(soft ? 130 : 210, now);
+            osc.frequency.exponentialRampToValueAtTime(soft ? 52 : 75, now + 0.11);
+            gain.gain.setValueAtTime(soft ? 0.25 : 0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.13);
+          } catch (e) {}
+        }
+
+        playSizzle(isFire) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const dur = isFire ? 0.42 : 0.36;
+            const len = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.1);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = isFire ? 'bandpass' : 'highpass';
+            filter.frequency.setValueAtTime(isFire ? 650 : 2800, now);
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.45, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            src.start(now);
+          } catch (e) {}
+        }
+
+        playSplash() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const dur = 0.28;
+            const len = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            const lp = this.ctx.createBiquadFilter();
+            lp.type = 'bandpass';
+            lp.frequency.setValueAtTime(900, now);
+            lp.frequency.exponentialRampToValueAtTime(340, now + dur);
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.38, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+            src.connect(lp);
+            lp.connect(gain);
+            gain.connect(this.ctx.destination);
+            src.start(now);
+          } catch (e) {}
+        }
+
+        playCatSwat() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(640, now);
+            osc.frequency.exponentialRampToValueAtTime(1180, now + 0.08);
+            osc.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+            gain.gain.setValueAtTime(0.22, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.24);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          } catch (e) {}
+        }
+
+        playUfoBeam() {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(360, now);
+            osc.frequency.linearRampToValueAtTime(840, now + 0.3);
+            gain.gain.setValueAtTime(0.24, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.34);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.35);
+          } catch (e) {}
+        }
+
+        playHanamaru(success) {
+          if (!this.enabled) return;
+          this.init();
+          if (!this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const notes = success ? [523.25, 659.25, 783.99, 1046.5] : [220, 174.6];
+            notes.forEach((freq, idx) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = success ? 'triangle' : 'sawtooth';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+              gain.gain.setValueAtTime(0.18, now + idx * 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.008, now + idx * 0.08 + 0.22);
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(now + idx * 0.08);
+              osc.stop(now + idx * 0.08 + 0.24);
+            });
+          } catch (e) {}
+        }
+      }
+
+      // =========================================================================
+      // 6. Custom Image Processor (Max Pixel Area Clamp + Crumple Map + Enchant Gacha)
+      // =========================================================================
+      function processCustomImageFile(file, onDone) {
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          const img = new Image();
+          img.onload = function () {
+            // Maximum total pixel area cap: 160 * 160 = 25,600 px (keeps aspect ratio!)
+            const MAX_AREA = 25600;
+            const rawArea = Math.max(1, img.width * img.height);
+            const scale = rawArea > MAX_AREA ? Math.sqrt(MAX_AREA / rawArea) : 1.0;
+            const w = Math.max(24, Math.round(img.width * scale));
+            const h = Math.max(24, Math.round(img.height * scale));
+
+            const off = document.createElement('canvas');
+            off.width = w;
+            off.height = h;
+            const octx = off.getContext('2d');
+            octx.drawImage(img, 0, 0, w, h);
+
+            // Sample pixels to compute deterministic seed & color mood for random enchantment
+            let sumR = 0, sumG = 0, sumB = 0;
+            try {
+              const imgData = octx.getImageData(0, 0, w, h).data;
+              const step = Math.max(4, Math.floor(imgData.length / 400) * 4);
+              let count = 0;
+              for (let i = 0; i < imgData.length; i += step) {
+                sumR += imgData[i];
+                sumG += imgData[i + 1];
+                sumB += imgData[i + 2];
+                count++;
+              }
+              sumR = Math.round(sumR / Math.max(1, count));
+              sumG = Math.round(sumG / Math.max(1, count));
+              sumB = Math.round(sumB / Math.max(1, count));
+            } catch (e) {
+              sumR = 160; sumG = 140; sumB = 120;
+            }
+
+            const seed = (sumR * 7 + sumG * 13 + sumB * 19 + w * 3 + h * 5 + Math.floor(Math.random() * 97)) % IMAGE_ENCHANTS.length;
+            const enchant = IMAGE_ENCHANTS[seed];
+
+            onDone({
+              canvas: off,
+              width: w,
+              height: h,
+              aspect: w / h,
+              avgColor: `rgb(${sumR},${sumG},${sumB})`,
+              enchant
+            });
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // =========================================================================
+      // 7. Main Game Controller & 3D Spatial Packet Physics Engine
+      // =========================================================================
+      function boot() {
+        const canvas = document.getElementById('gameCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const audio = new ChaosAudioEngine();
+
+        // Player Profile & Build State
+        const state = {
+          pt: 300,
+          unlockedMaterials: new Set(['tissue']),
+          materialId: 'tissue',
+          animalId: 'crane',
+          customImage: null,       // { canvas, width, height, aspect, enchant }
+          crumple: 0.6,            // 0.25 (loose) .. 0.95 (tight)
+          stageIdx: 0,
+          tries: 1,
+          researchMode: false,
+          time: 0,
+          windX: -2.4,
+          phase: 'ready',          // 'ready' | 'aiming' | 'flying' | 'resolved'
+          balls: [],               // Supports Clone split shots!
+          particles: [],
+          obstacles: [],
+          screenShake: 0,
+          resultData: null
+        };
+
+        // Drag / Flick Input State
+        let dragStart = null;
+        let dragCurr = null;
+        let dragHistory = [];
+        let toastTimer = 0;
+
+        function getMaterial() {
+          return PAPER_MATERIALS.find(m => m.id === state.materialId) || PAPER_MATERIALS[0];
+        }
+
+        function getStage() {
+          return STAGES[state.stageIdx] || STAGES[0];
+        }
+
+        function showToast(msg) {
+          const el = document.getElementById('toast-box');
+          if (!el) return;
+          el.textContent = msg;
+          el.classList.remove('hidden');
+          toastTimer = 1.9;
+        }
+
+        function getLogicalSize() {
+          const w = Math.max(320, canvas.clientWidth || window.innerWidth || 960);
+          const h = Math.max(240, canvas.clientHeight || window.innerHeight || 600);
+          return { w, h };
+        }
+
+        function resizeCanvas() {
+          const { w, h } = getLogicalSize();
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const tw = Math.floor(w * dpr);
+          const th = Math.floor(h * dpr);
+          if (canvas.width !== tw || canvas.height !== th) {
+            canvas.width = tw;
+            canvas.height = th;
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // 3D Perspective Camera (Player standing at z = 0, y = 2.05 looking toward z = +10)
+        function project3D(wx, wy, wz) {
+          const { w, h } = getLogicalSize();
+          const camX = (state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 0.22 : 0);
+          const camY = 2.15 + (state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 0.22 : 0);
+          const camZ = -0.35;
+          const dz = wz - camZ;
+          if (dz <= 0.15) return null;
+
+          // Slight downward camera tilt
+          const tilt = 0.16;
+          const relY = wy - camY;
+          const ry = relY * Math.cos(tilt) + dz * Math.sin(tilt);
+          const rz = -relY * Math.sin(tilt) + dz * Math.cos(tilt);
+          if (rz <= 0.15) return null;
+
+          const fov = Math.min(w, h) * 0.96;
+          const sx = w * 0.5 + ((wx - camX) / rz) * fov;
+          const sy = h * 0.44 - (ry / rz) * fov;
+          const scale = fov / rz;
+          return { x: sx, y: sy, scale, depth: rz };
+        }
+
+        // =====================================================================
+        // 8. Stage Reset & Ball Factory
+        // =====================================================================
+        function createReadyBall() {
+          const mat = getMaterial();
+          const animal = ANIMAL_TEMPLATES[state.animalId] || ANIMAL_TEMPLATES.crane;
+          const enchant = state.customImage ? state.customImage.enchant : null;
+
+          // Generate deterministic irregular crumpled polygon vertices
+          const verts = [];
+          const segs = 11;
+          for (let i = 0; i < segs; i++) {
+            const ang = (i / segs) * Math.PI * 2;
+            const jag = 0.78 + Math.sin(i * 3.7 + state.crumple * 10) * (0.22 - state.crumple * 0.11);
+            verts.push({ ang, r: jag });
+          }
+
+          return {
+            x: 0.0,
+            y: 1.05,
+            z: 1.55,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            rot: 0,
+            vrot: 0,
+            radius: 0.34 - state.crumple * 0.13, // Loose = bigger, Tight = compact
+            mat,
+            animal,
+            enchant,
+            customImage: state.customImage,
+            crumple: state.crumple,
+            verts,
+            trail: [],
+            status: 'ready',     // 'ready' | 'flying' | 'burned' | 'fried' | 'floating' | 'stopped' | 'failed' | 'abducted'
+            settleTimer: 0,
+            maxCurve: 0,
+            bounces: 0,
+            dodgedObstacle: false,
+            splitDone: false,
+            burnAlpha: 1.0
+          };
+        }
+
+        function loadStage(idx, resetTries) {
+          state.stageIdx = ((idx % STAGES.length) + STAGES.length) % STAGES.length;
+          if (resetTries) state.tries = 1;
+          const stg = getStage();
+          state.obstacles = stg.obstacles.map(o => ({ ...o }));
+          state.phase = 'ready';
+          state.balls = [createReadyBall()];
+          state.particles = [];
+          state.resultData = null;
+          document.getElementById('result-overlay').classList.add('hidden');
+          updateHUD();
+        }
+
+        function resetShot(incrementTry) {
+          if (incrementTry) state.tries++;
+          const stg = getStage();
+          state.obstacles = stg.obstacles.map(o => ({ ...o }));
+          state.phase = 'ready';
+          state.balls = [createReadyBall()];
+          state.resultData = null;
+          document.getElementById('result-overlay').classList.add('hidden');
+          updateHUD();
+        }
+
+        function spawnParticles(x, y, z, color, count, speedMul, upBias) {
+          for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = (0.6 + Math.random() * 2.2) * (speedMul || 1);
+            state.particles.push({
+              x, y, z,
+              vx: Math.cos(ang) * spd,
+              vy: (Math.random() * 1.6 + (upBias || 0.8)) * (speedMul || 1),
+              vz: Math.sin(ang) * spd,
+              life: 0.45 + Math.random() * 0.55,
+              maxLife: 1.0,
+              r: 0.05 + Math.random() * 0.08,
+              color
+            });
+          }
+        }
+
+        // =====================================================================
+        // 9. Spatial Packet Field Sampling (Wind + Thermal Updraft + Vortex + UFO Beam)
+        // =====================================================================
+        function sampleSpatialPacket(x, y, z, enchant) {
+          const stg = getStage();
+          let flowX = state.windX;
+          let flowY = 0;
+          let flowZ = 0;
+          let heat = 0;
+          let vortex = 0;
+
+          // Flame Pillar Thermal Updraft Column (U_vib)
+          if (stg.target.kind === 'flame') {
+            const dXZ = Math.hypot(x - stg.target.x, z - stg.target.z);
+            if (dXZ < stg.target.r * 1.45) {
+              const factor = Math.max(0, 1 - dXZ / (stg.target.r * 1.45));
+              heat = factor;
+              flowY += stg.target.updraft * factor * (y < 4.5 ? 1.0 : 0.4);
+              vortex += factor * 2.2;
+            }
+          }
+
+          // Frying Pan Heat Shimmer
+          if (stg.target.kind === 'pan') {
+            const dXZ = Math.hypot(x - stg.target.x, z - stg.target.z);
+            if (dXZ < stg.target.rimR * 1.25 && y < 2.5) {
+              const factor = Math.max(0, 1 - dXZ / (stg.target.rimR * 1.25));
+              heat = factor * 0.7;
+              flowY += 2.2 * factor;
+            }
+          }
+
+          // River Flow Momentum (near surface)
+          if (stg.target.kind === 'river') {
+            if (Math.abs(z - stg.target.z) < stg.target.halfDepth && y < 0.7) {
+              flowX += stg.target.flowX * 0.65;
+            }
+          }
+
+          // UFO Abduction Tractor Beam (Negative Pressure Updraft)
+          state.obstacles.forEach(obs => {
+            if (obs.kind === 'ufo') {
+              const dXZ = Math.hypot(x - obs.x, z - obs.z);
+              if (dXZ < obs.beamR && y < obs.y) {
+                const factor = 1 - dXZ / obs.beamR;
+                flowY += 13.5 * factor;
+                flowX += (obs.x - x) * 3.8 * factor;
+                flowZ += (obs.z - z) * 3.8 * factor;
+                vortex += 4.0 * factor;
+              }
+            }
+          });
+
+          // Enchantment Spatial Modifiers
+          if (enchant && enchant.id === 'passion') {
+            flowY += 2.8; // Self-heating updraft!
+            heat = Math.max(heat, 0.8);
+          }
+          if (enchant && enchant.id === 'cursed') {
+            vortex += 3.0;
+          }
+
+          return { flowX, flowY, flowZ, heat, vortex };
+        }
+
+        // =====================================================================
+        // 10. Physics Integration & Target / Obstacle Evaluation
+        // =====================================================================
+        function triggerResult(success, tag, basePts, badges) {
+          if (state.phase === 'resolved') return;
+          state.phase = 'resolved';
+          let totalPts = 0;
+          if (success) {
+            totalPts = basePts;
+            if (state.tries === 1) {
+              totalPts += 60;
+              badges.push('1ST TRY +60');
+            }
+            if (state.customImage && state.customImage.enchant) {
+              totalPts = Math.round(totalPts * 1.25);
+              badges.push(state.customImage.enchant.code + ' x1.25');
+            }
+            state.pt += totalPts;
+          }
+
+          audio.playHanamaru(success);
+          updateHUD();
+
+          const resOverlay = document.getElementById('result-overlay');
+          const resTag = document.getElementById('res-tag');
+          const resScore = document.getElementById('res-score');
+          const resStamp = document.getElementById('res-stamp-svg');
+          const resBadges = document.getElementById('res-badges');
+
+          resTag.textContent = tag;
+          resTag.className = success
+            ? 'px-2 py-0.5 rounded bg-[#52B788]/20 text-[#52B788] font-bold'
+            : 'px-2 py-0.5 rounded bg-[#E05A47]/20 text-[#E05A47] font-bold';
+          resScore.textContent = success ? `+${totalPts}` : 'MISS';
+          resStamp.style.color = success ? '#E05A47' : '#B8C4BE';
+          resStamp.style.opacity = success ? '1' : '0.35';
+
+          resBadges.innerHTML = '';
+          badges.forEach(b => {
+            const sp = document.createElement('span');
+            sp.className = 'px-2 py-0.5 rounded bg-[#1B2A24] border border-[#F2B705]/45 text-[#F2B705]';
+            sp.textContent = b;
+            resBadges.appendChild(sp);
+          });
+
+          document.getElementById('btn-res-next').classList.toggle('hidden', !success);
+          setTimeout(() => {
+            if (state.phase === 'resolved') {
+              resOverlay.classList.remove('hidden');
+            }
+          }, 520);
+        }
+
+        function stepPhysics(dt) {
+          const stg = getStage();
+          state.time += dt;
+          if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 2.8);
+          if (toastTimer > 0) {
+            toastTimer -= dt;
+            if (toastTimer <= 0) document.getElementById('toast-box').classList.add('hidden');
+          }
+
+          // Dynamic Wind Field Oscillation
+          state.windX = stg.wind.baseX + Math.sin(state.time * stg.wind.freq) * stg.wind.gustAmp;
+          const windEl = document.getElementById('hud-wind');
+          if (windEl) windEl.textContent = Math.abs(state.windX).toFixed(1);
+          const arrowEl = document.getElementById('wind-arrow-svg');
+          if (arrowEl) {
+            arrowEl.style.transform = state.windX >= 0 ? 'rotate(0deg)' : 'rotate(180deg)';
+          }
+
+          // Update Ambient Particles
+          for (let i = state.particles.length - 1; i >= 0; i--) {
+            const p = state.particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.z += p.vz * dt;
+            p.vy -= 2.2 * dt;
+            p.life -= dt;
+            if (p.life <= 0) state.particles.splice(i, 1);
+          }
+
+          // Spawn Stage Ambient Particles (Flames / Oil Bubbles / River Foam)
+          if (Math.random() < dt * 16) {
+            if (stg.target.kind === 'flame') {
+              const a = Math.random() * Math.PI * 2;
+              const rr = Math.random() * stg.target.r * 0.7;
+              spawnParticles(stg.target.x + Math.cos(a) * rr, 0.1, stg.target.z + Math.sin(a) * rr, Math.random() > 0.4 ? '#F2B705' : '#E05A47', 1, 0.9, 2.2);
+            } else if (stg.target.kind === 'pan') {
+              const a = Math.random() * Math.PI * 2;
+              const rr = Math.random() * stg.target.r * 0.75;
+              spawnParticles(stg.target.x + Math.cos(a) * rr, stg.target.y + 0.15, stg.target.z + Math.sin(a) * rr, '#F2B705', 1, 0.35, 0.9);
+            }
+          }
+
+          // Update Moving Obstacles (Roomba, UFO, Cat Swat Cooldown)
+          state.obstacles.forEach(obs => {
+            if (obs.kind === 'roomba' || obs.kind === 'ufo') {
+              obs.x += obs.vx * dt;
+              if (obs.x > obs.rangeX) { obs.x = obs.rangeX; obs.vx = -Math.abs(obs.vx); }
+              if (obs.x < -obs.rangeX) { obs.x = -obs.rangeX; obs.vx = Math.abs(obs.vx); }
+            }
+            if (obs.kind === 'cat') {
+              if (obs.cooldown > 0) obs.cooldown = Math.max(0, obs.cooldown - dt);
+              if (obs.swatAnim > 0) obs.swatAnim = Math.max(0, obs.swatAnim - dt * 3.5);
+            }
+          });
+
+          if (state.phase !== 'flying') return;
+
+          let activeBalls = 0;
+          let winBall = null;
+          let winTag = 'CLEAR!';
+          let winBadges = [];
+
+          for (let bi = 0; bi < state.balls.length; bi++) {
+            const b = state.balls[bi];
+            if (b.status === 'burned' || b.status === 'fried' || b.status === 'floating') {
+              b.burnAlpha = Math.max(0, b.burnAlpha - dt * 1.4);
+              if (b.status === 'floating') {
+                b.x += (stg.target.flowX || 2.5) * dt;
+              }
+              continue;
+            }
+            if (b.status === 'failed' || b.status === 'abducted') {
+              if (b.status === 'abducted') b.y += 4.5 * dt;
+              continue;
+            }
+
+            activeBalls++;
+
+            // Clone Enchantment Mid-Flight Triple Split!
+            if (b.enchant && b.enchant.id === 'clone' && !b.splitDone && b.z > 4.2) {
+              b.splitDone = true;
+              [-1.35, 1.35].forEach(dvx => {
+                const copy = {
+                  ...b,
+                  vx: b.vx + dvx,
+                  vy: b.vy + 0.35,
+                  trail: [...b.trail],
+                  splitDone: true
+                };
+                state.balls.push(copy);
+              });
+              spawnParticles(b.x, b.y, b.z, '#4CC9F0', 10, 1.1, 0.5);
+              audio.playCrumple(0.5, false);
+            }
+
+            // Effective Material + Crumple + Enchantment Physics Parameters
+            const heavyMul = (b.enchant && b.enchant.id === 'heavy') ? 2.0 : 1.0;
+            const mass = b.mat.mass * (0.68 + b.crumple * 0.65) * heavyMul;
+            // Density Coupling Constant alpha = rho_space / rho_object
+            const alpha = (b.mat.airAlpha * (1.42 - b.crumple * 0.72)) / heavyMul;
+            const bounceCoeff = Math.min(0.85, b.mat.bounce * b.animal.bounceMul * (0.68 + b.crumple * 0.45));
+
+            const pkt = sampleSpatialPacket(b.x, b.y, b.z, b.enchant);
+
+            // Relative air velocity & spatial flow drag
+            const relVx = pkt.flowX - b.vx;
+            const relVy = pkt.flowY * b.mat.thermalBoost - b.vy;
+            const relVz = pkt.flowZ - b.vz;
+
+            const dragFactor = 0.85 * alpha;
+            let ax = relVx * dragFactor;
+            let ay = -9.4 + relVy * dragFactor + b.animal.glideLift * Math.max(0, b.vz) * (1.2 - b.crumple * 0.6);
+            let az = relVz * dragFactor * 0.45;
+
+            // Track wind curve magnitude for Trick Shot bonus
+            b.maxCurve = Math.max(b.maxCurve, Math.abs(pkt.flowX * alpha));
+
+            b.vx += ax * dt;
+            b.vy += ay * dt;
+            b.vz += az * dt;
+
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            b.z += b.vz * dt;
+            b.rot += (b.vrot + pkt.vortex * 2.5) * dt;
+
+            if (b.enchant && b.enchant.id === 'passion' && Math.random() < dt * 20) {
+              spawnParticles(b.x, b.y, b.z, '#E05A47', 1, 0.4, 0.8);
+            }
+
+            b.trail.push({ x: b.x, y: b.y, z: b.z });
+            if (b.trail.length > 28) b.trail.shift();
+
+            // -----------------------------------------------------------------
+            // Obstacle Interactions (Cat Paw, Roomba Vacuum, UFO Abduction)
+            // -----------------------------------------------------------------
+            const isStealth = b.enchant && b.enchant.id === 'stealth';
+            const scaresCat = b.mat.catCalm || (b.enchant && b.enchant.id === 'cursed');
+            const smashesCat = b.mat.smashCat || (b.enchant && b.enchant.id === 'heavy');
+
+            state.obstacles.forEach(obs => {
+              if (obs.kind === 'cat' && !isStealth && !scaresCat && obs.cooldown <= 0) {
+                const dist = Math.hypot(b.x - obs.x, b.y - (obs.y + 0.85), b.z - obs.z);
+                if (dist < obs.r + b.radius + 0.38) {
+                  obs.cooldown = 1.2;
+                  obs.swatAnim = 1.0;
+                  audio.playCatSwat();
+                  state.screenShake = 0.55;
+                  spawnParticles(b.x, b.y, b.z, '#F2B705', 10, 1.4, 1.0);
+                  if (smashesCat) {
+                    b.dodgedObstacle = true;
+                    showToast('SMASHED CAT PAW!');
+                  } else {
+                    b.vx = (b.x >= obs.x ? 1 : -1) * 6.8;
+                    b.vy = 2.8;
+                    b.vz *= -0.35;
+                    b.vrot = 16;
+                  }
+                }
+              } else if (obs.kind === 'roomba' && !isStealth) {
+                const dist = Math.hypot(b.x - obs.x, b.z - obs.z);
+                if (dist < obs.r + b.radius && b.y < 0.72) {
+                  b.status = 'failed';
+                  spawnParticles(b.x, 0.2, b.z, '#E05A47', 12, 1.0, 0.6);
+                  audio.playBounce(false);
+                  showToast('VACUUMED!');
+                }
+              } else if (obs.kind === 'ufo' && !isStealth) {
+                const dXZ = Math.hypot(b.x - obs.x, b.z - obs.z);
+                if (dXZ < obs.beamR * 0.78 && b.y > obs.y - 1.35 && b.y < obs.y + 0.6) {
+                  b.status = 'abducted';
+                  audio.playUfoBeam();
+                  spawnParticles(b.x, b.y, b.z, '#4CC9F0', 14, 1.2, 1.5);
+                  showToast('ABDUCTED!');
+                }
+              }
+            });
+
+            if (b.status === 'failed' || b.status === 'abducted') continue;
+
+            // -----------------------------------------------------------------
+            // Target & Surface Collisions
+            // -----------------------------------------------------------------
+            const tgt = stg.target;
+
+            // Stage 1: Flame Pillar Burn
+            if (tgt.kind === 'flame') {
+              const dXZ = Math.hypot(b.x - tgt.x, b.z - tgt.z);
+              if (dXZ < tgt.r * 0.88 && b.y <= 1.15 && b.y >= 0.0) {
+                if (!b.mat.fireproof) {
+                  b.status = 'burned';
+                  audio.playSizzle(true);
+                  spawnParticles(b.x, b.y + 0.2, b.z, '#E05A47', 22, 1.6, 2.2);
+                  spawnParticles(b.x, b.y + 0.2, b.z, '#F2B705', 14, 1.2, 2.5);
+                  winBall = b;
+                  winTag = 'INCINERATED!';
+                  winBadges.push('FLAME DIVE +120');
+                  if (b.maxCurve > 2.2) winBadges.push('WIND CURVE +40');
+                  continue;
+                } else {
+                  // Fireproof Foil/Gold reflects heat and shoots upward!
+                  b.vy = Math.max(b.vy, 5.2);
+                  spawnParticles(b.x, b.y, b.z, '#F2B705', 8, 1.2, 1.5);
+                  showToast('FIREPROOF BOUNCE!');
+                }
+              }
+            }
+
+            // Stage 3: Oil Frying Pan
+            if (tgt.kind === 'pan') {
+              const dXZ = Math.hypot(b.x - tgt.x, b.z - tgt.z);
+              if (b.y <= tgt.y + b.radius && b.y >= tgt.y - 0.4 && dXZ < tgt.rimR) {
+                if (dXZ <= tgt.r * 0.92) {
+                  // Waterproof/Wax paper or Penguin skips over oil if fast!
+                  const horizSpd = Math.hypot(b.vx, b.vz);
+                  if ((b.mat.waterproof || b.animal.skipMul > 1.3) && horizSpd > 6.2 && b.bounces === 0) {
+                    b.y = tgt.y + b.radius + 0.02;
+                    b.vy = Math.abs(b.vy) * 0.55 + 1.8;
+                    b.bounces++;
+                    audio.playSizzle(false);
+                    spawnParticles(b.x, tgt.y + 0.1, b.z, '#F2B705', 10, 1.1, 1.2);
+                    showToast('OIL SKIP!');
+                  } else {
+                    b.status = 'fried';
+                    audio.playSizzle(false);
+                    spawnParticles(b.x, tgt.y + 0.15, b.z, '#F2B705', 22, 1.4, 1.6);
+                    spawnParticles(b.x, tgt.y + 0.15, b.z, '#F4F1EA', 12, 0.9, 1.8);
+                    winBall = b;
+                    winTag = 'CRISPY FRY!';
+                    winBadges.push('OIL DIVE +140');
+                    if (b.dodgedObstacle) winBadges.push('CAT SMASH +50');
+                    continue;
+                  }
+                } else {
+                  // Hit Pan Rim -> Burned Foul!
+                  b.y = tgt.y + b.radius;
+                  b.vy = Math.abs(b.vy) * 0.5 + 1.5;
+                  b.vx += (b.x - tgt.x) * 2.5;
+                  b.bounces++;
+                  audio.playBounce(false);
+                  spawnParticles(b.x, tgt.y + 0.1, b.z, '#E05A47', 10, 1.0, 1.0);
+                }
+              }
+            }
+
+            // Stage 4: River Stream
+            if (tgt.kind === 'river') {
+              if (Math.abs(b.z - tgt.z) <= tgt.halfDepth && b.y <= b.radius) {
+                const horizSpd = Math.hypot(b.vx, b.vz);
+                if ((b.mat.waterproof || b.animal.skipMul > 1.3) && horizSpd > 5.5 && b.bounces < 2) {
+                  b.y = b.radius + 0.02;
+                  b.vy = Math.abs(b.vy) * 0.52 + 1.4;
+                  b.bounces++;
+                  audio.playSplash();
+                  spawnParticles(b.x, 0.05, b.z, '#4CC9F0', 12, 1.2, 1.2);
+                  showToast('WATER SKIP!');
+                } else {
+                  b.y = 0.08;
+                  b.status = 'floating';
+                  audio.playSplash();
+                  spawnParticles(b.x, 0.1, b.z, '#4CC9F0', 20, 1.3, 1.4);
+                  winBall = b;
+                  winTag = 'WASHED AWAY!';
+                  winBadges.push('RIVER FLOW +130');
+                  if (b.bounces > 0) winBadges.push('WATER SKIP +50');
+                  continue;
+                }
+              }
+            }
+
+            // Stage 2: Fluffy Cushion Pin-Stop
+            if (tgt.kind === 'cushion') {
+              const dXZ = Math.hypot(b.x - tgt.x, b.z - tgt.z);
+              const cushH = 0.36;
+              if (dXZ < tgt.r && b.y <= cushH + b.radius) {
+                b.y = cushH + b.radius;
+                if (Math.abs(b.vy) > 1.15) {
+                  b.vy = Math.abs(b.vy) * bounceCoeff * 0.78;
+                  b.vx *= 0.62;
+                  b.vz *= 0.62;
+                  b.bounces++;
+                  audio.playBounce(true);
+                  spawnParticles(b.x, cushH, b.z, '#F4F1EA', 6, 0.6, 0.5);
+                } else {
+                  b.vy = 0;
+                  b.vx *= Math.pow(0.06, dt);
+                  b.vz *= Math.pow(0.06, dt);
+                  b.vrot *= Math.pow(0.05, dt);
+                  if (Math.hypot(b.vx, b.vz) < 0.32) {
+                    b.settleTimer += dt;
+                    if (b.settleTimer >= 0.42) {
+                      b.status = 'stopped';
+                      winBall = b;
+                      winTag = 'PIN-STOP!';
+                      winBadges.push('SOFT LANDING +150');
+                      if (b.bounces === 0) winBadges.push('NO BOUNCE +50');
+                      continue;
+                    }
+                  }
+                }
+              }
+            }
+
+            // Stage 5: Chaos Bed Pin-Stop
+            if (tgt.kind === 'bed') {
+              const inBed = Math.abs(b.x - tgt.x) < tgt.halfW && Math.abs(b.z - tgt.z) < tgt.halfD;
+              const bedH = tgt.y + 0.25;
+              if (inBed && b.y <= bedH + b.radius) {
+                b.y = bedH + b.radius;
+                if (Math.abs(b.vy) > 1.1) {
+                  b.vy = Math.abs(b.vy) * (bounceCoeff * 0.85 + 0.14);
+                  b.vx *= 0.68;
+                  b.vz *= 0.68;
+                  b.bounces++;
+                  audio.playBounce(true);
+                  spawnParticles(b.x, bedH, b.z, '#F4F1EA', 7, 0.7, 0.6);
+                } else {
+                  b.vy = 0;
+                  b.vx *= Math.pow(0.08, dt);
+                  b.vz *= Math.pow(0.08, dt);
+                  if (Math.hypot(b.vx, b.vz) < 0.35) {
+                    b.settleTimer += dt;
+                    if (b.settleTimer >= 0.42) {
+                      const dCenter = Math.hypot(b.x - tgt.x, b.z - tgt.z);
+                      b.status = 'stopped';
+                      winBall = b;
+                      winTag = dCenter < tgt.centerR ? 'BULLSEYE NAP!' : 'BED LANDING!';
+                      winBadges.push(dCenter < tgt.centerR ? 'CENTER BED +200' : 'BED SAFE +130');
+                      continue;
+                    }
+                  }
+                }
+              }
+            }
+
+            // Generic Floor Bounce & Out-of-Bounds Failure
+            if (b.y <= b.radius) {
+              b.y = b.radius;
+              if (Math.abs(b.vy) > 1.2) {
+                b.vy = Math.abs(b.vy) * bounceCoeff;
+                b.vx *= 0.74;
+                b.vz *= 0.74;
+                b.bounces++;
+                audio.playBounce(false);
+              } else {
+                b.vy = 0;
+                b.vx *= Math.pow(0.05, dt);
+                b.vz *= Math.pow(0.05, dt);
+                if (Math.hypot(b.vx, b.vz) < 0.28) {
+                  b.settleTimer += dt;
+                  if (b.settleTimer > 0.5) {
+                    b.status = 'failed';
+                  }
+                }
+              }
+            }
+
+            if (b.z > 16.5 || b.z < -1.0 || Math.abs(b.x) > 9.5 || b.y > 14.0) {
+              b.status = 'failed';
+            }
+          }
+
+          if (winBall) {
+            const pts = 120 + (winBall.maxCurve > 2.2 ? 40 : 0) + (winBall.bounces === 0 ? 30 : 0);
+            triggerResult(true, winTag, pts, winBadges);
+          } else if (activeBalls === 0) {
+            triggerResult(false, 'MISSED!', 0, []);
+          }
+        }
+
+        // =====================================================================
+        // 11. Pointer Flick / Pull Throw Input (Supports Both Swipe-Up & Pull-Back)
+        // =====================================================================
+        canvas.addEventListener('pointerdown', (e) => {
+          audio.init();
+          if (state.phase !== 'ready') return;
+          const rect = canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          dragStart = { x: sx, y: sy, t: performance.now() };
+          dragCurr = { x: sx, y: sy };
+          dragHistory = [{ x: sx, y: sy, t: performance.now() }];
+          state.phase = 'aiming';
+          audio.playCrumple(state.crumple, state.materialId === 'foil' || state.materialId === 'gold');
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+          if (state.phase !== 'aiming' || !dragStart) return;
+          const rect = canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          dragCurr = { x: sx, y: sy };
+          dragHistory.push({ x: sx, y: sy, t: performance.now() });
+          if (dragHistory.length > 8) dragHistory.shift();
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+          if (state.phase !== 'aiming' || !dragStart || !dragCurr) return;
+          const rect = canvas.getBoundingClientRect();
+          const sx = e.clientX - rect.left;
+          const sy = e.clientY - rect.top;
+          const dx = sx - dragStart.x;
+          const dy = sy - dragStart.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < 22) {
+            state.phase = 'ready';
+            dragStart = null;
+            dragCurr = null;
+            return;
+          }
+
+          // Determine launch direction:
+          // - Swiping UP (dy < 0): Classic Paper Toss flick toward target
+          // - Pulling DOWN (dy > 0): Slingshot pull-back (automatically inverted!)
+          const isFlickUp = dy < 0;
+          const aimX = isFlickUp ? dx : -dx;
+          const aimUp = Math.abs(dy);
+
+          const { h } = getLogicalSize();
+          const normPower = Math.max(0.28, Math.min(1.18, dist / (h * 0.34)));
+
+          const ball = state.balls[0];
+          if (ball) {
+            const mat = ball.mat;
+            const speedBoost = 0.85 + Math.min(0.45, normPower * 0.55);
+            ball.status = 'flying';
+            ball.vx = (aimX / Math.max(120, h * 0.42)) * 9.5;
+            ball.vy = 4.6 + (aimUp / Math.max(120, h * 0.38)) * 5.6 * speedBoost;
+            ball.vz = 6.2 + normPower * 6.8;
+            ball.vrot = (aimX >= 0 ? 1 : -1) * (5 + normPower * 10);
+            if (mat.mass > 1.8) {
+              ball.vy *= 0.94;
+              ball.vz *= 1.08;
+            }
+          }
+
+          state.phase = 'flying';
+          audio.playThrow(normPower);
+          dragStart = null;
+          dragCurr = null;
+        });
+
+        // =====================================================================
+        // 12. Rendering Pipeline (Blackboard Slate + 3D Scene + Crumpled Texture)
+        // =====================================================================
+        function drawBlackboardBackdrop(w, h) {
+          const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+          grad.addColorStop(0, '#24362F');
+          grad.addColorStop(1, '#1B2A24');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle Chalkboard Grid
+          ctx.strokeStyle = 'rgba(244, 241, 234, 0.035)';
+          ctx.lineWidth = 1;
+          const step = 36;
+          for (let gx = (w * 0.5) % step; gx < w; gx += step) {
+            ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+          }
+          for (let gy = (h * 0.5) % step; gy < h; gy += step) {
+            ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+          }
+        }
+
+        function drawPerspectiveFloor() {
+          const { w } = getLogicalSize();
+          ctx.save();
+          // Floor grid lines from z = 1 to z = 15
+          for (let gz = 2; gz <= 14; gz += 2) {
+            const pL = project3D(-7, 0, gz);
+            const pR = project3D(7, 0, gz);
+            if (!pL || !pR) continue;
+            ctx.beginPath();
+            ctx.moveTo(pL.x, pL.y);
+            ctx.lineTo(pR.x, pR.y);
+            ctx.strokeStyle = 'rgba(244, 241, 234, 0.11)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
+          for (let gx = -6; gx <= 6; gx += 2) {
+            const pN = project3D(gx, 0, 1.2);
+            const pF = project3D(gx, 0, 14.5);
+            if (!pN || !pF) continue;
+            ctx.beginPath();
+            ctx.moveTo(pN.x, pN.y);
+            ctx.lineTo(pF.x, pF.y);
+            ctx.strokeStyle = gx === 0 ? 'rgba(242, 183, 5, 0.16)' : 'rgba(244, 241, 234, 0.09)';
+            ctx.lineWidth = gx === 0 ? 1.5 : 1;
+            ctx.stroke();
+          }
+
+          // Horizon Chalk Line
+          const hPt = project3D(0, 0, 15);
+          if (hPt) {
+            ctx.beginPath();
+            ctx.moveTo(0, hPt.y);
+            ctx.lineTo(w, hPt.y);
+            ctx.strokeStyle = 'rgba(244, 241, 234, 0.28)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        function drawFanAndWindStreams() {
+          const stg = getStage();
+          const fanX = stg.wind.fanSide * 4.2;
+          const fanBase = project3D(fanX, 0, 6.2);
+          const fanHead = project3D(fanX, 1.55, 6.2);
+
+          if (fanBase && fanHead) {
+            ctx.save();
+            // Stand
+            ctx.strokeStyle = '#B8C4BE';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(fanBase.x, fanBase.y);
+            ctx.lineTo(fanHead.x, fanHead.y);
+            ctx.stroke();
+
+            // Spinning Chalk Fan Cage
+            const rad = Math.max(8, 0.58 * fanHead.scale);
+            ctx.beginPath();
+            ctx.arc(fanHead.x, fanHead.y, rad, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(36, 54, 47, 0.85)';
+            ctx.fill();
+            ctx.strokeStyle = '#F4F1EA';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Blades
+            ctx.translate(fanHead.x, fanHead.y);
+            ctx.rotate(state.time * (5 + Math.abs(state.windX) * 2.5));
+            ctx.strokeStyle = '#4CC9F0';
+            ctx.lineWidth = 2.4;
+            for (let b = 0; b < 3; b++) {
+              ctx.rotate((Math.PI * 2) / 3);
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(rad * 0.78, 0);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // Flowing Chalk Wind Ribbons
+          ctx.save();
+          const ribbonCount = state.researchMode ? 12 : 5;
+          for (let i = 0; i < ribbonCount; i++) {
+            const zPos = 3.2 + (i % 6) * 1.45;
+            const yPos = 0.8 + ((i * 0.7) % 2.8);
+            const drift = ((state.time * state.windX * 1.4 + i * 2.1) % 10 + 10) % 10 - 5;
+            const p0 = project3D(drift, yPos, zPos);
+            const p1 = project3D(drift + state.windX * 0.42, yPos + Math.sin(state.time * 4 + i) * 0.12, zPos);
+            if (!p0 || !p1) continue;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.strokeStyle = state.researchMode ? 'rgba(76, 201, 240, 0.55)' : 'rgba(244, 241, 234, 0.18)';
+            ctx.lineWidth = state.researchMode ? 2 : 1.3;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        function drawResearchFieldOverlay() {
+          if (!state.researchMode) return;
+          const stg = getStage();
+          ctx.save();
+          for (let gz = 3; gz <= 12; gz += 1.5) {
+            for (let gx = -3.5; gx <= 3.5; gx += 1.4) {
+              const p = project3D(gx, 1.2, gz);
+              if (!p) continue;
+              const pkt = sampleSpatialPacket(gx, 1.2, gz, null);
+              // Heat Map Glow
+              if (pkt.heat > 0.08) {
+                const hr = Math.max(4, 24 * pkt.heat);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, hr, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(224, 90, 71, ${pkt.heat * 0.35})`;
+                ctx.fill();
+              }
+              // Momentum Flow Arrow
+              const pEnd = project3D(gx + pkt.flowX * 0.18, 1.2 + pkt.flowY * 0.14, gz);
+              if (!pEnd) continue;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(pEnd.x, pEnd.y);
+              ctx.strokeStyle = pkt.flowY > 2 ? '#E05A47' : '#4CC9F0';
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        function drawTarget() {
+          const stg = getStage();
+          const tgt = stg.target;
+          ctx.save();
+
+          if (tgt.kind === 'flame') {
+            // Incinerator Pit + Roaring Flame Pillar
+            const c = project3D(tgt.x, 0, tgt.z);
+            if (c) {
+              const rx = Math.max(10, tgt.r * c.scale);
+              const ry = Math.max(5, rx * 0.36);
+
+              // Base Ring
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(224, 90, 71, 0.32)';
+              ctx.fill();
+              ctx.strokeStyle = '#E05A47';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+
+              // Animated Flame Tongues
+              for (let f = 0; f < 5; f++) {
+                const sway = Math.sin(state.time * 8 + f * 1.4) * rx * 0.22;
+                const fh = rx * (1.25 + (f % 2) * 0.55 + Math.sin(state.time * 11 + f) * 0.16);
+                ctx.beginPath();
+                ctx.moveTo(c.x - rx * 0.55 + f * rx * 0.26, c.y);
+                ctx.quadraticCurveTo(c.x + sway, c.y - fh * 0.6, c.x + sway * 0.6, c.y - fh);
+                ctx.quadraticCurveTo(c.x + rx * 0.18, c.y - fh * 0.45, c.x - rx * 0.25 + f * rx * 0.26, c.y);
+                ctx.fillStyle = f % 2 === 0 ? 'rgba(224, 90, 71, 0.72)' : 'rgba(242, 183, 5, 0.78)';
+                ctx.fill();
+              }
+
+              // Upward Thermal Swirl Lines
+              ctx.strokeStyle = 'rgba(242, 183, 5, 0.45)';
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([4, 4]);
+              ctx.beginPath();
+              ctx.moveTo(c.x - rx * 0.6, c.y - rx * 0.3);
+              ctx.lineTo(c.x - rx * 0.75, c.y - rx * 2.1);
+              ctx.moveTo(c.x + rx * 0.6, c.y - rx * 0.3);
+              ctx.lineTo(c.x + rx * 0.75, c.y - rx * 2.1);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          } else if (tgt.kind === 'cushion') {
+            const c = project3D(tgt.x, 0.18, tgt.z);
+            if (c) {
+              const rx = Math.max(12, tgt.r * c.scale);
+              const ry = Math.max(6, rx * 0.42);
+              // Drop shadow
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y + ry * 0.55, rx * 1.05, ry * 0.9, 0, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+              ctx.fill();
+
+              // Fluffy Cushion Body
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(82, 183, 136, 0.35)';
+              ctx.fill();
+              ctx.strokeStyle = '#52B788';
+              ctx.lineWidth = 2.6;
+              ctx.stroke();
+
+              // Center Tuft Button & Bullseye Ring
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(244, 241, 234, 0.72)';
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([4, 3]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          } else if (tgt.kind === 'pan') {
+            const c = project3D(tgt.x, tgt.y, tgt.z);
+            if (c) {
+              const rx = Math.max(12, tgt.rimR * c.scale);
+              const ry = Math.max(6, rx * 0.38);
+              const oilRx = Math.max(8, tgt.r * c.scale);
+              const oilRy = Math.max(4, oilRx * 0.38);
+
+              // Stove Blue/Orange Flame Under Pan
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y + ry * 0.72, rx * 0.92, ry * 0.7, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(224, 90, 71, 0.8)';
+              ctx.lineWidth = 3;
+              ctx.setLineDash([6, 4]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Pan Handle
+              ctx.beginPath();
+              ctx.moveTo(c.x + rx * 0.85, c.y);
+              ctx.lineTo(c.x + rx * 1.9, c.y - ry * 0.35);
+              ctx.strokeStyle = '#B8C4BE';
+              ctx.lineWidth = 7;
+              ctx.lineCap = 'round';
+              ctx.stroke();
+
+              // Pan Outer Metal Rim
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2);
+              ctx.fillStyle = '#2F453C';
+              ctx.fill();
+              ctx.strokeStyle = '#F4F1EA';
+              ctx.lineWidth = 2.6;
+              ctx.stroke();
+
+              // Bubbling Golden Frying Oil
+              ctx.beginPath();
+              ctx.ellipse(c.x, c.y, oilRx, oilRy, 0, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(242, 183, 5, 0.55)';
+              ctx.fill();
+              ctx.strokeStyle = '#F2B705';
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+            }
+          } else if (tgt.kind === 'river') {
+            const nL = project3D(-7, 0, tgt.z - tgt.halfDepth);
+            const nR = project3D(7, 0, tgt.z - tgt.halfDepth);
+            const fL = project3D(-7, 0, tgt.z + tgt.halfDepth);
+            const fR = project3D(7, 0, tgt.z + tgt.halfDepth);
+            if (nL && nR && fL && fR) {
+              ctx.beginPath();
+              ctx.moveTo(nL.x, nL.y);
+              ctx.lineTo(nR.x, nR.y);
+              ctx.lineTo(fR.x, fR.y);
+              ctx.lineTo(fL.x, fL.y);
+              ctx.closePath();
+              ctx.fillStyle = 'rgba(76, 201, 240, 0.25)';
+              ctx.fill();
+              ctx.strokeStyle = '#4CC9F0';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              // Flowing Water Chevrons
+              ctx.strokeStyle = 'rgba(244, 241, 234, 0.45)';
+              ctx.lineWidth = 1.6;
+              for (let r = 0; r < 6; r++) {
+                const wx = ((state.time * tgt.flowX + r * 2.4) % 12) - 6;
+                const wz = tgt.z + ((r % 3) - 1) * 0.85;
+                const p0 = project3D(wx, 0.02, wz);
+                const p1 = project3D(wx + 0.75, 0.02, wz);
+                if (p0 && p1) {
+                  ctx.beginPath();
+                  ctx.moveTo(p0.x, p0.y);
+                  ctx.lineTo(p1.x, p1.y);
+                  ctx.stroke();
+                }
+              }
+            }
+          } else if (tgt.kind === 'bed') {
+            const corners = [
+              project3D(tgt.x - tgt.halfW, tgt.y + 0.25, tgt.z - tgt.halfD),
+              project3D(tgt.x + tgt.halfW, tgt.y + 0.25, tgt.z - tgt.halfD),
+              project3D(tgt.x + tgt.halfW, tgt.y + 0.25, tgt.z + tgt.halfD),
+              project3D(tgt.x - tgt.halfW, tgt.y + 0.25, tgt.z + tgt.halfD)
+            ];
+            if (corners.every(Boolean)) {
+              ctx.beginPath();
+              ctx.moveTo(corners[0].x, corners[0].y);
+              ctx.lineTo(corners[1].x, corners[1].y);
+              ctx.lineTo(corners[2].x, corners[2].y);
+              ctx.lineTo(corners[3].x, corners[3].y);
+              ctx.closePath();
+              ctx.fillStyle = 'rgba(244, 241, 234, 0.16)';
+              ctx.fill();
+              ctx.strokeStyle = '#52B788';
+              ctx.lineWidth = 2.6;
+              ctx.stroke();
+
+              // Center Target Zone
+              const bc = project3D(tgt.x, tgt.y + 0.26, tgt.z);
+              if (bc) {
+                const br = Math.max(8, tgt.centerR * bc.scale);
+                ctx.beginPath();
+                ctx.ellipse(bc.x, bc.y, br, br * 0.42, 0, 0, Math.PI * 2);
+                ctx.strokeStyle = '#F2B705';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              }
+            }
+          }
+          ctx.restore();
+        }
+
+        function drawObstacles() {
+          state.obstacles.forEach(obs => {
+            ctx.save();
+            if (obs.kind === 'roomba') {
+              const p = project3D(obs.x, 0.12, obs.z);
+              if (p) {
+                const rx = Math.max(10, obs.r * p.scale);
+                const ry = Math.max(5, rx * 0.42);
+                ctx.beginPath();
+                ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#2F453C';
+                ctx.fill();
+                ctx.strokeStyle = '#E05A47';
+                ctx.lineWidth = 2.4;
+                ctx.stroke();
+
+                // Red Scanning LED
+                ctx.beginPath();
+                ctx.arc(p.x, p.y - ry * 0.2, Math.max(2, rx * 0.16), 0, Math.PI * 2);
+                ctx.fillStyle = Math.sin(state.time * 10) > 0 ? '#E05A47' : '#F2B705';
+                ctx.fill();
+              }
+            } else if (obs.kind === 'cat') {
+              const p = project3D(obs.x, obs.y + 0.65, obs.z);
+              if (p) {
+                const sz = Math.max(16, 0.62 * p.scale);
+                // Cardboard Box
+                ctx.fillStyle = 'rgba(199, 174, 138, 0.28)';
+                ctx.strokeStyle = '#F4F1EA';
+                ctx.lineWidth = 2;
+                ctx.fillRect(p.x - sz, p.y, sz * 2, sz * 1.1);
+                ctx.strokeRect(p.x - sz, p.y, sz * 2, sz * 1.1);
+
+                // Cat Head + Pointy Ears
+                ctx.beginPath();
+                ctx.arc(p.x, p.y - sz * 0.22, sz * 0.56, 0, Math.PI * 2);
+                ctx.fillStyle = '#24362F';
+                ctx.fill();
+                ctx.strokeStyle = '#F4F1EA';
+                ctx.stroke();
+
+                // Ears
+                ctx.beginPath();
+                ctx.moveTo(p.x - sz * 0.48, p.y - sz * 0.55);
+                ctx.lineTo(p.x - sz * 0.28, p.y - sz * 1.05);
+                ctx.lineTo(p.x - sz * 0.08, p.y - sz * 0.72);
+                ctx.moveTo(p.x + sz * 0.48, p.y - sz * 0.55);
+                ctx.lineTo(p.x + sz * 0.28, p.y - sz * 1.05);
+                ctx.lineTo(p.x + sz * 0.08, p.y - sz * 0.72);
+                ctx.stroke();
+
+                // Glowing Eyes
+                ctx.fillStyle = '#F2B705';
+                ctx.beginPath();
+                ctx.arc(p.x - sz * 0.2, p.y - sz * 0.25, Math.max(2, sz * 0.09), 0, Math.PI * 2);
+                ctx.arc(p.x + sz * 0.2, p.y - sz * 0.25, Math.max(2, sz * 0.09), 0, Math.PI * 2);
+                ctx.fill();
+
+                // Swatting Paw Animation!
+                if (obs.swatAnim > 0) {
+                  const reach = Math.sin(obs.swatAnim * Math.PI) * sz * 1.7;
+                  ctx.beginPath();
+                  ctx.moveTo(p.x, p.y - sz * 0.1);
+                  ctx.lineTo(p.x - (obs.x > 0 ? reach : -reach), p.y - sz * 0.45);
+                  ctx.strokeStyle = '#F2B705';
+                  ctx.lineWidth = Math.max(4, sz * 0.24);
+                  ctx.lineCap = 'round';
+                  ctx.stroke();
+                }
+              }
+            } else if (obs.kind === 'ufo') {
+              const p = project3D(obs.x, obs.y, obs.z);
+              const g = project3D(obs.x, 0.02, obs.z);
+              if (p && g) {
+                const rx = Math.max(14, 0.95 * p.scale);
+                const beamW = Math.max(18, obs.beamR * g.scale);
+
+                // Tractor Beam Cone
+                const grad = ctx.createLinearGradient(p.x, p.y, g.x, g.y);
+                grad.addColorStop(0, 'rgba(76, 201, 240, 0.42)');
+                grad.addColorStop(1, 'rgba(76, 201, 240, 0.04)');
+                ctx.beginPath();
+                ctx.moveTo(p.x - rx * 0.35, p.y + rx * 0.15);
+                ctx.lineTo(p.x + rx * 0.35, p.y + rx * 0.15);
+                ctx.lineTo(g.x + beamW, g.y);
+                ctx.lineTo(g.x - beamW, g.y);
+                ctx.closePath();
+                ctx.fillStyle = grad;
+                ctx.fill();
+
+                // UFO Saucer Body
+                ctx.beginPath();
+                ctx.ellipse(p.x, p.y, rx, rx * 0.32, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#2F453C';
+                ctx.fill();
+                ctx.strokeStyle = '#4CC9F0';
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+
+                // Glass Dome
+                ctx.beginPath();
+                ctx.arc(p.x, p.y - rx * 0.1, rx * 0.45, Math.PI, 0);
+                ctx.fillStyle = 'rgba(76, 201, 240, 0.55)';
+                ctx.fill();
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          });
+        }
+
+        function drawCrumpledBall(b) {
+          if (b.burnAlpha <= 0.02) return;
+
+          // Ground Shadow
+          const sh = project3D(b.x, 0.02, b.z);
+          if (sh && b.y > 0) {
+            const shScale = Math.max(0.25, 1 / (1 + b.y * 0.38));
+            const srx = Math.max(4, b.radius * sh.scale * shScale);
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(sh.x, sh.y, srx, srx * 0.42, 0, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(0, 0, 0, ${0.38 * shScale * b.burnAlpha})`;
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Flight Trail
+          if (b.trail.length > 1) {
+            ctx.save();
+            for (let i = 1; i < b.trail.length; i++) {
+              const p0 = project3D(b.trail[i - 1].x, b.trail[i - 1].y, b.trail[i - 1].z);
+              const p1 = project3D(b.trail[i].x, b.trail[i].y, b.trail[i].z);
+              if (!p0 || !p1) continue;
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.strokeStyle = `rgba(244, 241, 234, ${(i / b.trail.length) * 0.36})`;
+              ctx.lineWidth = Math.max(1, (i / b.trail.length) * 3.5);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          const p = project3D(b.x, b.y, b.z);
+          if (!p) return;
+
+          // Offset slightly during aim drag for tactile feedback
+          let drawX = p.x;
+          let drawY = p.y;
+          let aimPower = 0;
+          if (b.status === 'ready' && state.phase === 'aiming' && dragStart && dragCurr) {
+            const dx = dragCurr.x - dragStart.x;
+            const dy = dragCurr.y - dragStart.y;
+            const { h } = getLogicalSize();
+            aimPower = Math.min(1.15, Math.hypot(dx, dy) / (h * 0.34));
+            drawX += Math.max(-45, Math.min(45, dx * 0.25));
+            drawY += Math.max(-45, Math.min(45, dy * 0.25));
+
+            // Non-Verbal Concentric Power Ring (No Direction Arrow!)
+            const pulseR = Math.max(12, 34 + aimPower * 54 + Math.sin(state.time * 12) * 3);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, pulseR, 0, Math.PI * 2);
+            ctx.strokeStyle = aimPower > 0.85 ? 'rgba(224, 90, 71, 0.85)' : 'rgba(242, 183, 5, 0.85)';
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          const radPx = Math.max(6, b.radius * p.scale);
+
+          ctx.save();
+          ctx.globalAlpha = b.burnAlpha;
+          ctx.translate(drawX, drawY);
+          ctx.rotate(b.rot);
+
+          // Irregular Crumpled Paper Silhouette Path
+          ctx.beginPath();
+          b.verts.forEach((v, idx) => {
+            const vx = Math.cos(v.ang) * radPx * v.r;
+            const vy = Math.sin(v.ang) * radPx * v.r;
+            if (idx === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          });
+          ctx.closePath();
+
+          // Fill with Material Color or Custom Uploaded Image Texture!
+          if (b.customImage && b.customImage.canvas) {
+            ctx.save();
+            ctx.clip();
+            ctx.drawImage(b.customImage.canvas, -radPx, -radPx, radPx * 2, radPx * 2);
+            // Overlay Material Tint & Wrinkle Shade
+            ctx.fillStyle = b.mat.id === 'gold' ? 'rgba(242, 201, 76, 0.28)' : 'rgba(27, 42, 36, 0.14)';
+            ctx.fillRect(-radPx, -radPx, radPx * 2, radPx * 2);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = b.mat.color;
+            ctx.fill();
+          }
+
+          // Crumple Facet Wrinkle Lines (Density increases with crumple level)
+          ctx.save();
+          ctx.clip();
+          const wrinkleLines = Math.floor(3 + b.crumple * 7);
+          ctx.strokeStyle = b.mat.shade;
+          ctx.lineWidth = Math.max(1, radPx * 0.055);
+          for (let w = 0; w < wrinkleLines; w++) {
+            const a1 = (w * 2.1) % (Math.PI * 2);
+            const a2 = a1 + 2.2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a1) * radPx * 0.85, Math.sin(a1) * radPx * 0.85);
+            ctx.lineTo(Math.cos(a1 + 1.1) * radPx * 0.22, Math.sin(a1 + 1.1) * radPx * 0.22);
+            ctx.lineTo(Math.cos(a2) * radPx * 0.85, Math.sin(a2) * radPx * 0.85);
+            ctx.stroke();
+          }
+
+          // Animal Motif Silhouette Stamp (visible when loosely/medium crumpled)
+          if (!b.customImage && b.crumple < 0.85) {
+            ctx.font = `${Math.max(10, Math.round(radPx * 0.95))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.globalAlpha = (1 - b.crumple * 0.65) * b.burnAlpha;
+            ctx.fillText(b.animal.emoji, 0, 0);
+          }
+          ctx.restore();
+
+          // Crisp Chalk-Dark Contour
+          ctx.strokeStyle = '#1B2A24';
+          ctx.lineWidth = Math.max(1.5, radPx * 0.07);
+          ctx.stroke();
+
+          // Ready-State Subtle Upward Swipe Hint Dot (Non-Verbal)
+          if (b.status === 'ready' && state.phase === 'ready') {
+            const slide = (state.time * 1.4) % 1;
+            const hintY = -radPx - 12 - slide * 44;
+            ctx.rotate(-b.rot);
+            ctx.beginPath();
+            ctx.arc(0, hintY, Math.max(2, 4.5 * (1 - slide * 0.5)), 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(242, 183, 5, ${(1 - slide) * 0.85})`;
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        function drawParticles() {
+          state.particles.forEach(pt => {
+            const p = project3D(pt.x, pt.y, pt.z);
+            if (!p) return;
+            const rad = Math.max(1.5, pt.r * p.scale * Math.max(0, pt.life));
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+            ctx.fillStyle = pt.color;
+            ctx.globalAlpha = Math.max(0, Math.min(1, pt.life));
+            ctx.fill();
+            ctx.restore();
+          });
+        }
+
+        // =====================================================================
+        // 13. HUD & Shop UI Synchronization
+        // =====================================================================
+        function updateHUD() {
+          const stg = getStage();
+          const mat = getMaterial();
+          document.getElementById('hud-stage').textContent = `${state.stageIdx + 1}/${STAGES.length}`;
+          document.getElementById('hud-pt').textContent = String(state.pt);
+          document.getElementById('shop-pt').textContent = String(state.pt);
+          document.getElementById('hud-tries').textContent = String(state.tries);
+
+          document.getElementById('rule-emoji').textContent = stg.emoji;
+          const ruleTag = document.getElementById('rule-tag');
+          ruleTag.textContent = stg.ruleTag;
+          ruleTag.style.color = stg.ruleColor;
+
+          document.getElementById('dot-mat-color').style.backgroundColor = mat.color;
+          document.getElementById('label-mat-name').textContent = mat.name;
+
+          document.querySelectorAll('.stg-btn').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.stg) === state.stageIdx);
+          });
+
+          const enchBanner = document.getElementById('enchant-banner');
+          if (state.customImage && state.customImage.enchant) {
+            enchBanner.classList.remove('hidden');
+            document.getElementById('enchant-icon').textContent = state.customImage.enchant.icon;
+            document.getElementById('enchant-code').textContent = state.customImage.enchant.code;
+          } else {
+            enchBanner.classList.add('hidden');
+          }
+        }
+
+        function renderShopModal() {
+          const list = document.getElementById('shop-list');
+          list.innerHTML = '';
+          document.getElementById('shop-pt').textContent = String(state.pt);
+
+          PAPER_MATERIALS.forEach(mat => {
+            const unlocked = state.unlockedMaterials.has(mat.id);
+            const equipped = state.materialId === mat.id;
+            const card = document.createElement('div');
+            card.className = `flex items-center justify-between gap-2 p-2.5 rounded-xl border ${
+              equipped ? 'bg-[#2F453C] border-[#F2B705]' : 'bg-[#1B2A24]/70 border-[#F4F1EA]/20'
+            }`;
+
+            const bars = (val, col) => {
+              let s = '';
+              for (let i = 0; i < 5; i++) {
+                s += `<span class="inline-block w-1.5 h-2.5 rounded-[1px] ${i < val ? col : 'bg-[#F4F1EA]/15'}"></span>`;
+              }
+              return s;
+            };
+
+            card.innerHTML = `
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center text-lg bg-[#24362F] border border-[#F4F1EA]/20">${mat.icon}</div>
+                <div class="flex flex-col gap-0.5 font-mono-gauge">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-bold text-xs text-[#F4F1EA]">${mat.name}</span>
+                    ${mat.fireproof ? '<span class="text-[10px]" title="Fireproof">🛡️🔥</span>' : ''}
+                    ${mat.waterproof ? '<span class="text-[10px]" title="Waterproof">🛡️💧</span>' : ''}
+                    ${mat.catCalm ? '<span class="text-[10px]" title="Calms Cat">🐱💤</span>' : ''}
+                    ${mat.smashCat ? '<span class="text-[10px]" title="Smashes Obstacles">💥</span>' : ''}
+                  </div>
+                  <div class="flex items-center gap-2 text-[9px] text-[#B8C4BE]">
+                    <span class="flex items-center gap-0.5">WT ${bars(mat.stats.wt, 'bg-[#F2B705]')}</span>
+                    <span class="flex items-center gap-0.5">AIR ${bars(mat.stats.air, 'bg-[#4CC9F0]')}</span>
+                    <span class="flex items-center gap-0.5">BNC ${bars(mat.stats.bnc, 'bg-[#52B788]')}</span>
+                  </div>
+                </div>
+              </div>
+              <button class="shop-action-btn chalk-btn px-3 py-1.5 rounded-lg font-mono-gauge font-bold text-xs ${
+                equipped ? 'active' : (!unlocked && state.pt < mat.cost ? 'opacity-40' : '')
+              }">
+                ${equipped ? 'EQP' : (unlocked ? 'USE' : `${mat.cost} PT`)}
+              </button>
+            `;
+
+            const btn = card.querySelector('.shop-action-btn');
+            btn.addEventListener('click', () => {
+              audio.init();
+              if (unlocked) {
+                state.materialId = mat.id;
+                audio.playCrumple(state.crumple, mat.id === 'foil' || mat.id === 'gold');
+                if (state.phase === 'ready') state.balls = [createReadyBall()];
+                updateHUD();
+                renderShopModal();
+              } else if (state.pt >= mat.cost) {
+                state.pt -= mat.cost;
+                state.unlockedMaterials.add(mat.id);
+                state.materialId = mat.id;
+                audio.playHanamaru(true);
+                if (state.phase === 'ready') state.balls = [createReadyBall()];
+                updateHUD();
+                renderShopModal();
+                showToast(`UNLOCKED ${mat.name}!`);
+              } else {
+                audio.playBounce(false);
+                showToast('NEED MORE PT!');
+              }
+            });
+
+            list.appendChild(card);
+          });
+        }
+
+        // =====================================================================
+        // 14. UI Event Listeners
+        // =====================================================================
+        document.getElementById('btn-sound').addEventListener('click', () => {
+          audio.enabled = !audio.enabled;
+          document.getElementById('icon-sound-on').classList.toggle('hidden', !audio.enabled);
+          document.getElementById('icon-sound-off').classList.toggle('hidden', audio.enabled);
+        });
+
+        document.getElementById('btn-research').addEventListener('click', () => {
+          state.researchMode = !state.researchMode;
+          document.getElementById('btn-research').classList.toggle('active', state.researchMode);
+        });
+
+        document.getElementById('btn-open-shop').addEventListener('click', () => {
+          renderShopModal();
+          document.getElementById('shop-modal').classList.remove('hidden');
+        });
+        document.getElementById('btn-quick-mat').addEventListener('click', () => {
+          renderShopModal();
+          document.getElementById('shop-modal').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-shop').addEventListener('click', () => {
+          document.getElementById('shop-modal').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.stg-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            audio.init();
+            loadStage(Number(btn.dataset.stg), true);
+          });
+        });
+
+        document.querySelectorAll('.animal-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            audio.init();
+            state.animalId = btn.dataset.animal;
+            state.customImage = null;
+            document.querySelectorAll('.animal-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('btn-upload-img').classList.remove('active');
+            audio.playCrumple(state.crumple, false);
+            if (state.phase === 'ready') state.balls = [createReadyBall()];
+            updateHUD();
+          });
+        });
+
+        document.querySelectorAll('.crumple-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            audio.init();
+            state.crumple = Number(btn.dataset.crumple);
+            document.querySelectorAll('.crumple-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            audio.playCrumple(state.crumple, state.materialId === 'foil' || state.materialId === 'gold');
+            if (state.phase === 'ready') state.balls = [createReadyBall()];
+          });
+        });
+
+        const fileInput = document.getElementById('input-custom-img');
+        document.getElementById('btn-upload-img').addEventListener('click', () => {
+          audio.init();
+          fileInput.click();
+        });
+        fileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          processCustomImageFile(file, (imgData) => {
+            state.customImage = imgData;
+            document.querySelectorAll('.animal-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-upload-img').classList.add('active');
+            audio.playHanamaru(true);
+            showToast(`${imgData.enchant.icon} ${imgData.enchant.code}!`);
+            if (state.phase === 'ready') state.balls = [createReadyBall()];
+            updateHUD();
+          });
+          fileInput.value = '';
+        });
+
+        document.getElementById('btn-res-retry').addEventListener('click', () => {
+          resetShot(true);
+        });
+        document.getElementById('btn-res-next').addEventListener('click', () => {
+          loadStage(state.stageIdx + 1, true);
+        });
+
+        // =====================================================================
+        // 15. Main Animation Loop
+        // =====================================================================
+        let lastTime = performance.now();
+        function renderFrame(now) {
+          resizeCanvas();
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
+
+          stepPhysics(dt);
+
+          const { w, h } = getLogicalSize();
+          drawBlackboardBackdrop(w, h);
+          drawPerspectiveFloor();
+          drawResearchFieldOverlay();
+          drawTarget();
+          drawFanAndWindStreams();
+          drawObstacles();
+
+          // Depth-sort balls far-to-near so overlaps look natural
+          const sortedBalls = [...state.balls].sort((a, b) => b.z - a.z);
+          sortedBalls.forEach(drawCrumpledBall);
+          drawParticles();
+
+          requestAnimationFrame(renderFrame);
+        }
+
+        resizeCanvas();
+        loadStage(0, true);
+        requestAnimationFrame(renderFrame);
+      }
+
+      window.addEventListener('load', boot);
+    })();
+  </script>
+</body>
+</html>
