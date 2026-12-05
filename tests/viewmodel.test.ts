@@ -6,6 +6,21 @@ function runUntil(vm: TossViewModel, cond: () => boolean, maxSec = 30): void {
   for (let i = 0; i < maxSec * 60 && !cond(); i++) vm.update(TOSS.DT);
 }
 
+describe('ViewModel 手元の紙', () => {
+  it('投げるたびに新しい平らな紙になる', () => {
+    const vm = new TossViewModel();
+    vm.startStage(0);
+    for (let k = 0; k < 4; k++) expect(vm.squeezeSheet(0, 0)).toBe(true);
+    expect(vm.shape.n).toBe(4);
+    expect(vm.sim.loadout.crumple).toBe(vm.shape.t);
+    vm.release(-200, 10);
+    expect(vm.squeezeSheet(0, 0)).toBe(false);
+    runUntil(vm, () => vm.canAim || vm.result !== null);
+    expect(vm.shape.n).toBe(0);
+    expect(vm.shape.t).toBe(0);
+  });
+});
+
 describe('ViewModel 3投制', () => {
   it('外し続けると 3投で終わり、結果は1回だけ・ポイントは増えない', () => {
     const vm = new TossViewModel();
@@ -35,6 +50,8 @@ describe('ViewModel 3投制', () => {
     for (let dy = -100; dy >= -220 && !ok; dy -= 10) {
       vm.startStage(0);
       runUntil(vm, () => vm.canAim);
+      // 手元の紙を真ん中で4回ぎゅっと丸めてから投げる
+      for (let k = 0; k < 4; k++) vm.squeezeSheet(0, 0);
       vm.release(0, dy);
       runUntil(vm, () => vm.canAim || vm.result !== null);
       ok = vm.result?.outcome.success === true;

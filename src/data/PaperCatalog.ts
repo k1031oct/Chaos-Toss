@@ -27,6 +27,10 @@ export interface PaperMaterial {
   readonly smashCat: boolean;
   /** WEB試遊で使えるか */
   readonly inWebTrial: boolean;
+  /** 丸めやすさ（1回押したときの締まり方の倍率） */
+  readonly crumpleEase: number;
+  /** どこまで固く丸まるか（画用紙は反発して固くならない） */
+  readonly maxTight: number;
   /** ショップ表示用 5段階 */
   readonly stats: { readonly wt: number; readonly air: number; readonly bnc: number };
 }
@@ -35,37 +39,37 @@ export const PAPER_MATERIALS: ReadonlyArray<PaperMaterial> = [
   {
     id: 'tissue', nameJa: 'ティッシュ', icon: '🧻', cost: 0, color: '#F4F1EA', shade: '#D5CFC3',
     mass: 0.48, airAlpha: 1.55, bounce: 0.16, fireproof: false, waterproof: false, thermalBoost: 1.0,
-    catCalm: false, smashCat: false, inWebTrial: true, stats: { wt: 1, air: 5, bnc: 1 }
+    catCalm: false, smashCat: false, inWebTrial: true, crumpleEase: 1.3, maxTight: 0.95, stats: { wt: 1, air: 5, bnc: 1 }
   },
   {
     id: 'news', nameJa: '新聞紙', icon: '📰', cost: 60, color: '#D7D5CE', shade: '#A7A49C',
     mass: 0.85, airAlpha: 1.05, bounce: 0.34, fireproof: false, waterproof: false, thermalBoost: 1.0,
-    catCalm: false, smashCat: false, inWebTrial: true, stats: { wt: 2, air: 3, bnc: 2 }
+    catCalm: false, smashCat: false, inWebTrial: true, crumpleEase: 1.1, maxTight: 0.95, stats: { wt: 2, air: 3, bnc: 2 }
   },
   {
     id: 'washi', nameJa: '和紙', icon: '📜', cost: 100, color: '#F5EBD6', shade: '#D5C5A3',
     mass: 0.65, airAlpha: 1.32, bounce: 0.06, fireproof: false, waterproof: false, thermalBoost: 1.1,
-    catCalm: true, smashCat: false, inWebTrial: true, stats: { wt: 2, air: 4, bnc: 1 }
+    catCalm: true, smashCat: false, inWebTrial: true, crumpleEase: 1.0, maxTight: 0.9, stats: { wt: 2, air: 4, bnc: 1 }
   },
   {
     id: 'copy', nameJa: '画用紙', icon: '📄', cost: 120, color: '#FFFFFF', shade: '#CFD4D8',
     mass: 1.25, airAlpha: 0.62, bounce: 0.62, fireproof: false, waterproof: false, thermalBoost: 0.9,
-    catCalm: false, smashCat: false, inWebTrial: true, stats: { wt: 4, air: 2, bnc: 4 }
+    catCalm: false, smashCat: false, inWebTrial: true, crumpleEase: 0.7, maxTight: 0.8, stats: { wt: 4, air: 2, bnc: 4 }
   },
   {
     id: 'baking', nameJa: 'クッキングシート', icon: '🧈', cost: 160, color: '#EFEAD8', shade: '#C6BFA7',
     mass: 0.95, airAlpha: 0.88, bounce: 0.44, fireproof: true, waterproof: true, thermalBoost: 0.85,
-    catCalm: false, smashCat: false, inWebTrial: false, stats: { wt: 3, air: 3, bnc: 3 }
+    catCalm: false, smashCat: false, inWebTrial: false, crumpleEase: 0.85, maxTight: 0.88, stats: { wt: 3, air: 3, bnc: 3 }
   },
   {
     id: 'gold', nameJa: '金の折り紙', icon: '✨', cost: 220, color: '#F2C94C', shade: '#B88917',
     mass: 1.1, airAlpha: 0.95, bounce: 0.48, fireproof: true, waterproof: true, thermalBoost: 2.1,
-    catCalm: false, smashCat: false, inWebTrial: false, stats: { wt: 3, air: 4, bnc: 3 }
+    catCalm: false, smashCat: false, inWebTrial: false, crumpleEase: 0.9, maxTight: 0.92, stats: { wt: 3, air: 4, bnc: 3 }
   },
   {
     id: 'foil', nameJa: 'アルミホイル', icon: '🪙', cost: 280, color: '#CFD8DC', shade: '#78909C',
     mass: 2.4, airAlpha: 0.16, bounce: 0.56, fireproof: true, waterproof: true, thermalBoost: 0.35,
-    catCalm: false, smashCat: true, inWebTrial: false, stats: { wt: 5, air: 1, bnc: 4 }
+    catCalm: false, smashCat: true, inWebTrial: false, crumpleEase: 1.25, maxTight: 1.0, stats: { wt: 5, air: 1, bnc: 4 }
   }
 ];
 
