@@ -619,14 +619,13 @@ export class SeriesShell {
   /**
    * 黒板チョーク風トースト通知（「URL COPIED!」等）
    */
-  public static drawChalkToast(ctx: CanvasRenderingContext2D, vw: number, text: string, ageSec: number): void {
+  public static drawChalkToast(ctx: CanvasRenderingContext2D, vw: number, text: string, ageSec: number, y = 60): void {
     const alpha = Math.min(1, (2.4 - ageSec) * 2);
     ctx.save();
     ctx.globalAlpha = Math.max(0, alpha);
     ctx.font = `800 13px ${SERIES_FONTS.sans}`;
     const w = Math.max(168, ctx.measureText(text).width + 40);
     const x = (vw - w) * 0.5;
-    const y = 60;
 
     ctx.fillStyle = SERIES_COLORS.bgSurfaceAlpha;
     ctx.strokeStyle = SERIES_COLORS.accentPrimary;

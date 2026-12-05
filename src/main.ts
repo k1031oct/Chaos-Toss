@@ -53,6 +53,8 @@ function bootstrap(): void {
   const isMobile = detectMobile();
   const gfx = new URLSearchParams(window.location.search).get('gfx');
   const canImportImage = !isWebTrial();
+  /** ストア用スクリーンショット撮影：?hud=0 で HUD を隠す */
+  const hideHud = new URLSearchParams(window.location.search).get('hud') === '0';
 
   let world3d: { render(vm: TossViewModel, aim: AimState, dt: number): void; resize(w: number, h: number, dpr: number): void; canvas: HTMLCanvasElement } | null = null;
   let shareCopiedAt = -99;
@@ -313,7 +315,7 @@ function bootstrap(): void {
       ctx.clearRect(0, 0, viewW, viewH);
       world2d.render(ctx, vm, aimState, dt, dpr);
       hits = [];
-      hud.render(ctx, viewW, viewH, vm, { muted: audio.muted, shareCopiedAt, gifExporting, canImportImage }, registerHit);
+      if (!hideHud) hud.render(ctx, viewW, viewH, vm, { muted: audio.muted, shareCopiedAt, gifExporting, canImportImage }, registerHit);
     } catch (err) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (!errLogged) {
