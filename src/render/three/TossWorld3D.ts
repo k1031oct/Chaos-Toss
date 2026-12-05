@@ -10,6 +10,8 @@ import type { BallState, ObstacleState } from '../../core/TossPhysics';
 import { getPaper, getAnimal } from '../../data/PaperCatalog';
 import { TOSS } from '../../core/TossConstants';
 import { createOffscreen } from '../fx/TextureKit';
+import { crumpleGeometry, answerSheetTexture } from './CrumpleMesh';
+import { ballness } from '../CrumpleOutline';
 import { seededRandom } from '../fx/SeededNoise';
 
 /**
@@ -543,12 +545,16 @@ export class TossWorld3D {
       seen.add(b);
       let m = this.ballMeshes.get(b);
       if (!m) {
-        m = new THREE.Mesh(this.ballGeo, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true, transparent: true }));
+        m = new THREE.Mesh(this.ballGeo, new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true, transparent: true, side: THREE.DoubleSide }));
         m.castShadow = this.quality === 'high';
         this.ballGroup.add(m);
         this.ballMeshes.set(b, m);
       }
+      const shape = { t: lo.crumple, l: lo.lop ?? 0, f: lo.flat ?? 0, n: vm.shape.n };
+      m.geometry = crumpleGeometry(shape);
+      const e = ballness(shape.t);
       const mat = m.material as THREE.MeshStandardMaterial;
+      const prevMap = mat.map;
       const img = vm.customImage && lo.enchant ? vm.customImage.canvas : null;
       if (img) {
         if (!this.customTex || this.customTex.src !== img) {
@@ -560,7 +566,7 @@ export class TossWorld3D {
         mat.map = this.customTex.tex;
         mat.color.set(0xffffff);
       } else {
-        mat.map = null;
+        mat.map = paper.id === 'foil' || paper.id === 'gold' ? null : answerSheetTexture();
         mat.color.set(animal.id !== 'plain' ? animal.tint : paper.color);
       }
       mat.metalness = paper.id === 'foil' ? 0.85 : paper.id === 'gold' ? 0.7 : 0;
@@ -568,7 +574,7 @@ export class TossWorld3D {
       if (paper.id === 'gold' && !img) mat.color.set(0xf2c94c);
       if (b.status === 'burned') mat.color.multiplyScalar(0.25);
       mat.opacity = b.fade;
-      mat.needsUpdate = true;
+      if (mat.map !== prevMap) mat.needsUpdate = true;
       m.visible = b.fade > 0.02;
       let x = b.x;
       let y = b.y;
@@ -582,9 +588,13 @@ export class TossWorld3D {
         }
       }
       g2t(x, y, z, m.position);
-      const squash = 1 - lo.crumple * 0.12;
-      m.scale.set(b.radius, b.radius * squash, b.radius);
-      m.rotation.set(b.rot * 0.6, b.rot * 0.35, -b.rot);
+      const pulse = b.status === 'ready' ? Math.max(0, 1 - (vm.clock - vm.lastSqueezeAt) * 6) : 0;
+      const k = b.radius * (1 - pulse * 0.1);
+      m.scale.set(k, k, k);
+      // 手元の平らな紙はこちらを向いて少し寝ている。玉になるほど回転が見える
+      const spin = b.rot * (0.3 + e * 0.7);
+      if (b.status === 'ready') m.rotation.set(-0.5 * (1 - e), 0, 0.12 * (1 - e));
+      else m.rotation.set(spin * 0.6, spin * 0.35, -spin);
     }
     for (const [b, m] of this.ballMeshes) {
       if (!seen.has(b)) {

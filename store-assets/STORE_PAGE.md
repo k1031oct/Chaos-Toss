@@ -35,8 +35,8 @@ itch.io の Edit Game 画面にそのまま貼れる設定・紹介文・タグ�
 You have one crumpled sheet of paper and three throws.
 The target is somewhere in a very strange school: an after-school incinerator, a cushion in the empty nurse's office, a frying pan in the middle of a cooking class, a canal behind the festival UFO, and a futon that the whole class is watching.
 
-**CHAOS TOSS** is a tiny physics toss game. Flick up (or pull back and release) to throw. That's the whole control scheme.
-The hard part is the air.
+**CHAOS TOSS** is a tiny physics toss game. Tap the flat sheet in your hand to crumple it, then flick up (or pull back and release) to throw.
+How you crumple matters: a tight ball cuts through the wind, a lopsided one curves, a half-flat one flutters. The hard part is the air.
 
 * **A real fan is your enemy.** The desk fan isn't decoration: it is a wind source. Its gust gets stronger near the fan and fades with distance, so the same throw curves differently every time.
 * **Heat lifts, water carries.** Flames and hot oil push your paper up. The canal drags it sideways. Read it, use it.
@@ -57,7 +57,8 @@ Free to play. Donations keep the series going.
 **紙を丸めて、風を読んで、投げ込め。**
 
 シュールな学園のあちこちにある「的」へ、丸めた紙を3投以内に投げ込む物理ミニゲームです。
-操作は「上へはじく」か「引いて離す」だけ。難しいのは空気です。
+手元の平らな紙をトントン押して丸め、「上へはじく」か「引いて離す」で投げます。
+丸め方で飛び方が変わります：固い玉は風を切り、片寄った玉は曲がり、平たいままだとひらひら舞います。難しいのは空気です。
 
 * **扇風機が本物の風**：近いほど強く、離れると弱まる風が紙を曲げます。
 * **炎と油は上昇気流、用水路は流れ**：読めば味方になります。

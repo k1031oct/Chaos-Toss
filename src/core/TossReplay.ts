@@ -2,14 +2,18 @@
  * リプレイ記録と URL 共有（?replay=）
  * ペイロード：{ v, st, d, t:[{ p, a, c, e, x, y, f }] }
  *  st=ステージ番号（0〜4）／d=本日の課題のシード（あれば）
- *  p=紙 a=動物 c=丸め段階(0..2) e=画像効果ID(画像そのものは入れない) x,y=ドラッグ量(論理px, 整数) f=投げた時刻(フレーム)
+ *  p=紙 a=動物 s=丸めた形[締まり,偏り,平たさ(×100),回数] e=画像効果ID(画像そのものは入れない) x,y=ドラッグ量(論理px, 整数) f=投げた時刻(フレーム)
+ *  v=1（旧）は s の代わりに c=丸め段階(0..2)
  */
 import { decodeBase64Url, encodeBase64Url } from './Base64Url';
 
 export interface ThrowRecord {
   readonly p: string;
   readonly a: string;
-  readonly c: number;
+  /** 旧形式（v1）の丸め段階 */
+  readonly c?: number;
+  /** 丸めた形（CrumpleShape を packShape したもの） */
+  readonly s?: readonly [number, number, number, number];
   readonly e: string | null;
   readonly x: number;
   readonly y: number;
@@ -17,7 +21,7 @@ export interface ThrowRecord {
 }
 
 export interface TossReplayPayload {
-  readonly v: 1;
+  readonly v: 1 | 2;
   readonly st: number;
   readonly d: number | null;
   readonly t: ReadonlyArray<ThrowRecord>;
@@ -43,7 +47,7 @@ export class TossReplay {
   }
 
   public exportPayload(): TossReplayPayload {
-    return { v: 1, st: this.stage, d: this.dailySeed, t: this.throws };
+    return { v: 2, st: this.stage, d: this.dailySeed, t: this.throws };
   }
 
   public exportShareUrl(baseHref?: string): string {
@@ -57,7 +61,7 @@ export class TossReplay {
     if (!json) return null;
     try {
       const p = JSON.parse(json) as TossReplayPayload;
-      if (p.v !== 1 || !Array.isArray(p.t) || typeof p.st !== 'number') return null;
+      if ((p.v !== 1 && p.v !== 2) || !Array.isArray(p.t) || typeof p.st !== 'number') return null;
       return p;
     } catch {
       return null;

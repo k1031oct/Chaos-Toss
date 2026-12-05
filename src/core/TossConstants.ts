@@ -56,7 +56,17 @@ export const TOSS = {
   CAT_COOLDOWN: 1.2,
 
   /** 場外判定 */
-  BOUNDS: { maxZ: 16.5, minZ: -1.0, maxAbsX: 9.5, maxY: 14.0 }
+  BOUNDS: { maxZ: 16.5, minZ: -1.0, maxAbsX: 9.5, maxY: 14.0 },
+  /** 手元で丸めた形の効き（CrumpleShape） */
+  SHAPE: {
+    /** 平たさ 1 のとき空気の受け方 ×(1+この値) */
+    FLAT_ALPHA: 0.8,
+    /** 偏り 1・前進速度 1m/s あたりの横加速度 */
+    LOP_K: 0.26,
+    /** 平たさ 1 のときのひらひら横揺れの強さ（m/s²）と速さ（rad/s） */
+    FLUTTER_K: 2.4,
+    FLUTTER_FREQ: 7.3
+  }
 } as const;
 
 /** スコア（仕様書 §7） */

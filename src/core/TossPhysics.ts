@@ -59,8 +59,12 @@ export interface ObstacleState {
 export interface Loadout {
   readonly paper: PaperMaterial;
   readonly animal: AnimalTemplate;
-  /** 丸め具合 0.25（ゆるく）〜0.95（かたく） */
+  /** 丸め具合（締まり）0（平らな紙）〜1（かたい玉）。CrumpleShape.t */
   readonly crumple: number;
+  /** 偏り −1〜+1（CrumpleShape.l）。省略時 0 */
+  readonly lop?: number;
+  /** 平たさ 0〜1（CrumpleShape.f）。省略時 0 */
+  readonly flat?: number;
   readonly enchant: EnchantId | null;
 }
 
@@ -168,7 +172,7 @@ export class TossSim {
 
   /** 空間結合定数 α（密度比） */
   public get alpha(): number {
-    return (this.loadout.paper.airAlpha * (1.42 - this.loadout.crumple * 0.72)) / this.heavyMul;
+    return ((this.loadout.paper.airAlpha * (1.42 - this.loadout.crumple * 0.72)) * (1 + TOSS.SHAPE.FLAT_ALPHA * (this.loadout.flat ?? 0))) / this.heavyMul;
   }
 
   public get bounceCoeff(): number {
@@ -407,7 +411,14 @@ export class TossSim {
     // 面に乗っている紙くずは接地摩擦で風に流されにくい（プロトタイプでは風で座布団から吹き飛ばされ、止める系がほぼ不可能だった）
     const surfaceMul = b.onSurface ? 0.1 : 1;
     b.onSurface = false;
-    const ax = relVx * drag * surfaceMul;
+    // 形：片寄った玉は前へ進むほど寄った側へ曲がる／平たい紙はひらひら左右に揺れる
+    const lop = lo.lop ?? 0;
+    const flat = lo.flat ?? 0;
+    const airborne = surfaceMul === 1 && b.y > b.radius + 0.05;
+    const shapeAx = !airborne
+      ? 0
+      : lop * TOSS.SHAPE.LOP_K * Math.max(0, b.vz) + flat * TOSS.SHAPE.FLUTTER_K * Math.sin(this.time * TOSS.SHAPE.FLUTTER_FREQ + this.throwIndex * 1.7);
+    const ax = relVx * drag * surfaceMul + shapeAx;
     const ay = -TOSS.GRAVITY + relVy * drag + animal.glideLift * Math.max(0, b.vz) * (1.2 - lo.crumple * 0.6);
     const az = relVz * drag * TOSS.DRAG_Z_MUL * surfaceMul;
     b.maxCurve = Math.max(b.maxCurve, Math.abs(pkt.flowX * alpha));

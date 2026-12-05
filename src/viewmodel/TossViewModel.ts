@@ -5,10 +5,10 @@
  */
 import { TossSim, type Loadout, type TossEvent, type TossOutcome } from '../core/TossPhysics';
 import { TOSS } from '../core/TossConstants';
+import { FLAT_SHEET, packShape, shapeFromLegacyLevel, squeeze, unpackShape, type CrumpleShape } from '../core/CrumpleShape';
 import { TossReplay, type TossReplayPayload } from '../core/TossReplay';
 import { DailyChallengeEngine, hashStringFNV1a } from '../core/DailyChallengeEngine';
 import {
-  CRUMPLE_LEVELS,
   getAnimal,
   getPaper,
   PAPER_MATERIALS,
@@ -101,10 +101,10 @@ export class TossViewModel {
     return getAnimal(this.profile.getState().equippedMap.animal ?? 'plain').id;
   }
 
-  public get crumpleLevel(): number {
-    const c = this.profile.getState().custom.crumpleLevel;
-    return c >= 0 && c <= 2 ? c : 1;
-  }
+  /** 手元の紙の今の形（投げるたびに新しい平らな紙になる） */
+  public shape: CrumpleShape = FLAT_SHEET;
+  /** 最後に紙を押した時刻（演出用） */
+  public lastSqueezeAt = -99;
 
   public owns(kind: 'paper' | 'animal', id: string): boolean {
     return this.profile.getState().unlockedIds.includes(`${kind}:${id}`);
@@ -118,7 +118,9 @@ export class TossViewModel {
     return {
       paper: getPaper(this.paperId),
       animal: getAnimal(this.animalId),
-      crumple: CRUMPLE_LEVELS[this.crumpleLevel],
+      crumple: this.shape.t,
+      lop: this.shape.l,
+      flat: this.shape.f,
       enchant: this.customImage?.enchant ?? null
     };
   }
@@ -180,6 +182,7 @@ export class TossViewModel {
     this.resolveWait = -1;
     this.lastOutcome = null;
     this.modal = 'NONE';
+    this.shape = FLAT_SHEET;
     this.sim = this.makeSim();
     this.stageCardAt = this.clock;
     if (this.mode !== 'REPLAY') this.replay.begin(index, dailySeed);
@@ -222,7 +225,7 @@ export class TossViewModel {
       this.replay.record({
         p: lo.paper.id,
         a: lo.animal.id,
-        c: this.crumpleLevel,
+        s: packShape(this.shape),
         e: lo.enchant,
         x: dx,
         y: dy,
@@ -255,10 +258,14 @@ export class TossViewModel {
       const t = this.replayQueue[0];
       if (this.stageFrame >= t.f) {
         this.replayQueue.shift();
+        const sh = unpackShape(t.s) ?? shapeFromLegacyLevel(t.c ?? 1);
+        this.shape = sh;
         const lo: Loadout = {
           paper: getPaper(t.p),
           animal: getAnimal(t.a),
-          crumple: CRUMPLE_LEVELS[Math.max(0, Math.min(2, t.c))],
+          crumple: sh.t,
+          lop: sh.l,
+          flat: sh.f,
           enchant: (t.e as EnchantId | null) ?? null
         };
         this.sim = this.makeSim(lo);
@@ -287,6 +294,7 @@ export class TossViewModel {
     if (!out) return;
     if (this.mode === 'SANDBOX') {
       this.throwsUsed = 0;
+      this.shape = FLAT_SHEET;
       this.sim = this.makeSim();
       return;
     }
@@ -294,6 +302,7 @@ export class TossViewModel {
       this.finishStage(out);
       return;
     }
+    this.shape = FLAT_SHEET;
     this.sim = this.makeSim();
   }
 
@@ -341,6 +350,7 @@ export class TossViewModel {
   public selectPaper(id: string): void {
     if (!this.owns('paper', id)) return;
     this.profile.update((p) => ({ ...p, equippedMap: { ...p.equippedMap, paper: id } }));
+    if (this.sim.phase === 'ready') this.shape = FLAT_SHEET;
     this.refreshReadySim();
   }
 
@@ -380,9 +390,24 @@ export class TossViewModel {
     this.refreshReadySim();
   }
 
-  public selectCrumple(level: number): void {
-    const lv = Math.max(0, Math.min(2, Math.round(level)));
-    this.profile.update((p) => ({ ...p, custom: { ...p.custom, crumpleLevel: lv } }));
+  /**
+   * 手元の紙をぎゅっと1回押す（u,v は紙の中心からの位置 −1〜+1）。
+   * 押せたら true（音と演出のため）。
+   */
+  public squeezeSheet(u: number, v: number): boolean {
+    if (!this.canAim) return false;
+    const next = squeeze(this.shape, u, v, getPaper(this.paperId));
+    if (next === this.shape) return false;
+    this.shape = next;
+    this.lastSqueezeAt = this.clock;
+    this.refreshReadySim();
+    return true;
+  }
+
+  /** 丸めた紙を捨てて新しい平らな紙にする */
+  public newSheet(): void {
+    if (!this.canAim) return;
+    this.shape = FLAT_SHEET;
     this.refreshReadySim();
   }
 
@@ -451,8 +476,8 @@ export class TossViewModel {
         if (r === 'NO_POINTS') this.showToast('PT ✕');
         break;
       }
-      case 'SELECT_CRUMPLE':
-        this.selectCrumple(a.level);
+      case 'NEW_SHEET':
+        this.newSheet();
         break;
       case 'SELECT_ANIMAL':
         this.selectAnimal(a.animalId);

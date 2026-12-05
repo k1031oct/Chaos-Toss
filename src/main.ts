@@ -134,7 +134,12 @@ function bootstrap(): void {
     return null;
   };
 
-  const aim = { active: false, sx: 0, sy: 0, dx: 0, dy: 0, power: 0, id: -1 };
+  const aim = { active: false, sx: 0, sy: 0, dx: 0, dy: 0, power: 0, id: -1, downAt: 0, nextHoldAt: 0, held: false };
+  /** これ以上指が動いたら「投げる構え」、以内なら「紙を押す」 */
+  const TAP_SLOP_PX = 10;
+  /** 長押しで連続して丸める：開始までと間隔 */
+  const HOLD_START_MS = 260;
+  const HOLD_EVERY_MS = 150;
   /** 画面ピクセル → 960×540 論理ピクセル（縦長画面でも指の短いスワイプで届くように） */
   const toLogical = (): number => 540 / Math.max(200, Math.min(viewH, viewW * 0.5625 * 1.15));
 
@@ -229,41 +234,64 @@ function bootstrap(): void {
         if (hit.action !== 'BLOCKED') handleDomAction(hit.action);
         return;
       }
-      if (vm.canAim && !aim.active) {
-        aim.active = true;
+      if (vm.canAim && aim.id < 0) {
+        // まだ「押す」か「はじく」か分からない：動かずに離せば紙をぎゅっ、動かせば投げる構え
         aim.id = e.pointerId;
+        aim.active = false;
         aim.sx = px;
         aim.sy = py;
         aim.dx = 0;
         aim.dy = 0;
         aim.power = 0;
+        aim.downAt = performance.now();
+        aim.nextHoldAt = aim.downAt + HOLD_START_MS;
+        aim.held = false;
         try {
           canvas.setPointerCapture(e.pointerId);
         } catch {
           // ignore
         }
-        audio.crumple(getPaperCrumple(), getPaper(vm.paperId).id === 'foil');
       }
     },
     { passive: true }
   );
-  const getPaperCrumple = (): number => [0.25, 0.6, 0.95][vm.crumpleLevel];
+  /** 押した画面位置 → 手元の紙の中での位置（中心 0、紙の端 ±1） */
+  const squeezeAt = (px: number, py: number): void => {
+    const b = vm.sim.balls[0];
+    const p = world2d.cam.project(b.x, b.y, b.z);
+    if (!p) return;
+    const half = Math.max(24, b.radius * p.scale * 2.1);
+    if (vm.squeezeSheet((px - p.x) / half, (py - p.y) / half)) {
+      audio.crumple(vm.shape.t, getPaper(vm.paperId).id === 'foil');
+    }
+  };
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (!aim.active || e.pointerId !== aim.id) return;
+      if (aim.id < 0 || e.pointerId !== aim.id) return;
       const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left - aim.sx;
+      const my = e.clientY - rect.top - aim.sy;
+      if (!aim.active && Math.hypot(mx, my) > TAP_SLOP_PX) aim.active = true;
+      if (!aim.active) return;
       const k = toLogical();
-      aim.dx = (e.clientX - rect.left - aim.sx) * k;
-      aim.dy = (e.clientY - rect.top - aim.sy) * k;
+      aim.dx = mx * k;
+      aim.dy = my * k;
       aim.power = TossSim.powerOf({ dx: aim.dx, dy: aim.dy });
     },
     { passive: true }
   );
   const endAim = (e: PointerEvent, cancel: boolean): void => {
-    if (!aim.active || e.pointerId !== aim.id) return;
+    if (aim.id < 0 || e.pointerId !== aim.id) return;
+    aim.id = -1;
+    const wasAiming = aim.active;
     aim.active = false;
     if (cancel) return;
+    if (!wasAiming) {
+      // タップ＝紙をぎゅっ（長押しで続けて押していた場合は追加しない）
+      if (!aim.held) squeezeAt(aim.sx, aim.sy);
+      return;
+    }
     const dist = Math.hypot(aim.dx, aim.dy);
     if (dist < TOSS.MIN_DRAG_PX) return;
     if (vm.release(aim.dx, aim.dy)) {
@@ -300,6 +328,12 @@ function bootstrap(): void {
   const loop = (now: number): void => {
     const dt = safeFrameDelta(now, prev);
     prev = Math.max(prev, now);
+    // 長押し：その場所を続けてぎゅっ
+    if (aim.id >= 0 && !aim.active && now >= aim.nextHoldAt) {
+      aim.held = true;
+      aim.nextHoldAt = now + HOLD_EVERY_MS;
+      squeezeAt(aim.sx, aim.sy);
+    }
     vm.update(dt);
     if (vm.frameEvents.length) {
       audio.onEvents(vm.frameEvents, getPaper(vm.sim.loadout.paper.id).id === 'foil');

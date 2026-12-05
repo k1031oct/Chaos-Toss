@@ -6,7 +6,7 @@ import { SeriesShell, SERIES_COLORS, SERIES_FONTS, chalkRoundRect } from './Seri
 import type { RegisterHitFn, UiActionPayload } from '../input/UiAction';
 import type { TossViewModel } from '../viewmodel/TossViewModel';
 import { STAGES, STAGE_COUNT } from '../data/StageData';
-import { CRUMPLE_LEVELS, getPaper, getAnimal, getEnchant } from '../data/PaperCatalog';
+import { getPaper, getAnimal, getEnchant } from '../data/PaperCatalog';
 import { TOSS } from '../core/TossConstants';
 import { isWebTrial } from '../data/EditionConfig';
 
@@ -224,13 +224,11 @@ export class TossHud {
     const bh = 46;
     const y = h - bh - 10;
     const pad = 10;
-    // 丸め方（ゆるく・ふつう・かたく）＝ 丸の形で示す
-    for (let i = 0; i < CRUMPLE_LEVELS.length; i++) {
-      const bx = pad + i * 50;
-      const active = vm.crumpleLevel === i;
-      SeriesShell.drawChalkButton(ctx, bx, y, 44, bh, '', { active }, { type: 'SELECT_CRUMPLE', level: i as 0 | 1 | 2 }, hit);
-      drawCrumpleGlyph(ctx, bx + 22, y + bh * 0.5, 7 + i * 3, i, active);
-    }
+    // 新しい紙（丸めた紙を捨てて平らな紙に戻す）
+    SeriesShell.drawChalkButton(ctx, pad, y, 46, bh, '', { active: false }, { type: 'NEW_SHEET' }, hit);
+    drawNewSheetGlyph(ctx, pad + 23, y + bh * 0.5);
+    // 手元の紙の形メーター（文字なし）：締まり＝リング、偏り＝左右の点、平たさ＝波
+    drawShapeGauge(ctx, pad + 54, y, 112, bh, vm);
     // 紙（ショップ）
     const paper = getPaper(vm.paperId);
     const animal = getAnimal(vm.animalId);
@@ -596,8 +594,10 @@ export class TossHud {
     // 下：短い日本語の説明（最小限）
     ctx.fillStyle = SERIES_COLORS.textSecondary;
     ctx.font = `700 12px ${SERIES_FONTS.sans}`;
-    ctx.fillText('上へはじく／引いて離す', ax, my + mh - 98, col - 16);
-    ctx.fillText('風を読んで 3投以内に', bx, my + mh - 98, col - 16);
+    ctx.fillText('紙をトントン＝丸める', ax, my + mh - 112, col - 16);
+    ctx.fillText('上へはじく＝投げる', ax, my + mh - 94, col - 16);
+    ctx.fillText('偏ると曲がる・平たいと舞う', bx, my + mh - 112, col - 16);
+    ctx.fillText('風を読んで 3投以内に', bx, my + mh - 94, col - 16);
     ctx.restore();
     SeriesShell.drawChalkButton(
       ctx,
@@ -634,28 +634,99 @@ function upgradeReasonText(reason: string): string {
   }
 }
 
-function drawCrumpleGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, level: number, active: boolean): void {
+function drawNewSheetGlyph(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.save();
-  ctx.beginPath();
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const rr = r * (0.82 + Math.sin(i * 3.7 + level) * (0.2 - level * 0.08));
-    if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
-  ctx.closePath();
-  ctx.fillStyle = active ? SERIES_COLORS.textPrimary : SERIES_COLORS.textSecondary;
-  ctx.fill();
+  ctx.fillStyle = SERIES_COLORS.textPrimary;
   ctx.strokeStyle = SERIES_COLORS.bgPrimary;
   ctx.lineWidth = 1;
-  for (let i = 0; i < 2 + level * 2; i++) {
-    const a = i * 2.1;
+  ctx.beginPath();
+  ctx.moveTo(x - 9, y - 12);
+  ctx.lineTo(x + 5, y - 12);
+  ctx.lineTo(x + 9, y - 8);
+  ctx.lineTo(x + 9, y + 12);
+  ctx.lineTo(x - 9, y + 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // 罫線
+  ctx.strokeStyle = 'rgba(76,140,200,0.6)';
+  for (let i = 0; i < 4; i++) {
     ctx.beginPath();
-    ctx.moveTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8);
-    ctx.lineTo(x + Math.cos(a + 1.1) * r * 0.2, y + Math.sin(a + 1.1) * r * 0.2);
+    ctx.moveTo(x - 6, y - 6 + i * 5);
+    ctx.lineTo(x + 6, y - 6 + i * 5);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawShapeGauge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, vm: TossViewModel): void {
+  const s = vm.shape;
+  const pulse = Math.max(0, 1 - (vm.clock - vm.lastSqueezeAt) * 5);
+  ctx.save();
+  ctx.fillStyle = 'rgba(27,42,36,0.82)';
+  chalkRoundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = pulse > 0 ? `rgba(242,183,5,${0.4 + pulse * 0.6})` : SERIES_COLORS.borderChalk;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  // 締まり：リング
+  const cx = x + 23;
+  const cy = y + h * 0.5;
+  const r = 14 + pulse * 1.5;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(244,241,234,0.14)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = s.t > 0.85 ? SERIES_COLORS.accentDanger : SERIES_COLORS.accentPrimary;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.t);
+  ctx.stroke();
+  // 中の紙くず（締まるほど小さく丸く）
+  ctx.fillStyle = SERIES_COLORS.textPrimary;
+  ctx.beginPath();
+  const n = 10;
+  const rr = 9 - s.t * 3.5;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + Math.sin(i * 2.3 + s.n) * (0.25 - s.t * 0.15) * Math.min(1, s.n / 2);
+    const sx = (1 + s.l * 0.35 * Math.sign(Math.cos(a))) * (1 + s.f * 0.3);
+    const sy = 1 - s.f * 0.35;
+    const px = cx + Math.cos(a) * rr * k * sx;
+    const py = cy + Math.sin(a) * rr * k * sy;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  // 偏り：左右のバーと点
+  const bx = x + 48;
+  const bw = w - 58;
+  const by = y + h * 0.33;
+  ctx.strokeStyle = 'rgba(244,241,234,0.3)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(bx + bw, by);
+  ctx.moveTo(bx + bw / 2, by - 4);
+  ctx.lineTo(bx + bw / 2, by + 4);
+  ctx.stroke();
+  ctx.fillStyle = SERIES_COLORS.accentPhysics;
+  ctx.beginPath();
+  ctx.arc(bx + bw / 2 + (s.l * bw) / 2, by, 4, 0, Math.PI * 2);
+  ctx.fill();
+  // 平たさ：波（平たいほど大きく揺れる）
+  const wy = y + h * 0.7;
+  ctx.strokeStyle = s.f > 0.5 ? SERIES_COLORS.accentPhysics : 'rgba(244,241,234,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 20; i++) {
+    const px = bx + (i / 20) * bw;
+    const py = wy + Math.sin(i * 0.9 + vm.clock * 6) * 5 * s.f;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 

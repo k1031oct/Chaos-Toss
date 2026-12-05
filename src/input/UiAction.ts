@@ -21,7 +21,7 @@ export type UiActionPayload =
   | { readonly type: 'START_DAILY' }
   | { readonly type: 'SELECT_PAPER'; readonly paperId: string }
   | { readonly type: 'BUY_PAPER'; readonly paperId: string }
-  | { readonly type: 'SELECT_CRUMPLE'; readonly level: 0 | 1 | 2 }
+  | { readonly type: 'NEW_SHEET' }
   | { readonly type: 'SELECT_ANIMAL'; readonly animalId: string }
   | { readonly type: 'IMPORT_IMAGE' }
   | { readonly type: 'RETRY_STAGE' }

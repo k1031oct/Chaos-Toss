@@ -11,6 +11,7 @@ import { TOSS } from '../core/TossConstants';
 import { getPaper, getAnimal } from '../data/PaperCatalog';
 import type { StageDef } from '../data/StageData';
 import { seededRandom } from './fx/SeededNoise';
+import { crumpleOutline, ballness } from './CrumpleOutline';
 
 export interface AimState {
   readonly active: boolean;
@@ -54,7 +55,7 @@ export class WorldRenderer2D {
   private readonly rnd = seededRandom(20261205);
   private readonly p0: Projected = { x: 0, y: 0, scale: 0, depth: 0 };
   private readonly p1: Projected = { x: 0, y: 0, scale: 0, depth: 0 };
-  private ballVerts = new Map<BallState, number[]>();
+  private readonly outline: Array<[number, number]> = [];
   private shake = 0;
   /** 世界（床・ターゲット等）を描くか。Three.js 版では false にしてエフェクトと紙くずの影だけ描く */
   public drawWorld = true;
@@ -789,20 +790,6 @@ export class WorldRenderer2D {
     }
   }
 
-  private vertsFor(b: BallState, crumple: number): number[] {
-    let v = this.ballVerts.get(b);
-    if (!v) {
-      v = [];
-      for (let i = 0; i < 11; i++) v.push(0.78 + Math.sin(i * 3.7 + crumple * 10) * (0.22 - crumple * 0.11));
-      this.ballVerts.set(b, v);
-      if (this.ballVerts.size > 16) {
-        const first = this.ballVerts.keys().next().value;
-        if (first) this.ballVerts.delete(first);
-      }
-    }
-    return v;
-  }
-
   private drawBall(ctx: CanvasRenderingContext2D, b: BallState, vm: TossViewModel, aim: AimState): void {
     if (b.fade <= 0.02) return;
     // 影
@@ -860,7 +847,15 @@ export class WorldRenderer2D {
     const r = Math.max(6, b.radius * p.scale);
     if (this.drawWorld) this.drawBallBody(ctx, b, vm, x, y, r);
     // 投げる前のヒント（上へ動く点：文字なし）
-    if (b.status === 'ready' && !aim.active && vm.canAim) {
+    if (b.status === 'ready' && !aim.active && vm.canAim && vm.shape.n === 0) {
+      // まだ平らな紙：トントン（押す）を促す波紋（文字なし）
+      const k = (vm.clock * 1.2) % 1;
+      ctx.beginPath();
+      ctx.arc(x, y, r * (0.3 + k * 0.9), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(242, 183, 5, ${(1 - k) * 0.9})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (b.status === 'ready' && !aim.active && vm.canAim) {
       const k = (vm.clock * 1.4) % 1;
       ctx.beginPath();
       ctx.arc(x, y - r - 12 - k * 44 * scale, Math.max(2, 4.5 * (1 - k * 0.5)), 0, Math.PI * 2);
@@ -873,36 +868,58 @@ export class WorldRenderer2D {
     const lo = vm.sim.loadout;
     const mat = getPaper(lo.paper.id);
     const animal = getAnimal(lo.animal.id);
-    const verts = this.vertsFor(b, lo.crumple);
+    const shape = { t: lo.crumple, l: lo.lop ?? 0, f: lo.flat ?? 0, n: b.status === 'ready' ? vm.shape.n : vm.shape.n };
+    const pts = crumpleOutline(shape, this.outline);
+    const e = ballness(shape.t);
+    // 押した瞬間にきゅっと縮む
+    const pulse = b.status === 'ready' ? Math.max(0, 1 - (vm.clock - vm.lastSqueezeAt) * 6) : 0;
     ctx.save();
     ctx.globalAlpha = b.fade;
     if (b.status === 'burned') ctx.filter = 'brightness(0.4)';
     ctx.translate(x, y);
-    ctx.rotate(b.rot);
-    ctx.beginPath();
-    for (let i = 0; i < verts.length; i++) {
-      const a = (i / verts.length) * Math.PI * 2;
-      const vx = Math.cos(a) * r * verts[i];
-      const vy = Math.sin(a) * r * verts[i];
-      if (i === 0) ctx.moveTo(vx, vy);
-      else ctx.lineTo(vx, vy);
+    // 平らな紙は手元でほぼ正面を向き、玉になるほど回転が見える
+    ctx.rotate(b.rot * (0.3 + e * 0.7) + (b.status === 'ready' ? -0.12 * (1 - e) : 0));
+    ctx.scale(1 - pulse * 0.1, 1 - pulse * 0.1);
+    const path = new Path2D();
+    for (let i = 0; i < pts.length; i++) {
+      const vx = pts[i][0] * r;
+      const vy = pts[i][1] * r;
+      if (i === 0) path.moveTo(vx, vy);
+      else path.lineTo(vx, vy);
     }
-    ctx.closePath();
+    path.closePath();
     const img = vm.customImage;
     if (img && lo.enchant) {
       ctx.save();
-      ctx.clip();
+      ctx.clip(path);
       ctx.drawImage(img.canvas, -r, -r, r * 2, r * 2);
       ctx.fillStyle = mat.id === 'gold' ? 'rgba(242, 201, 76, 0.28)' : 'rgba(27, 42, 36, 0.14)';
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.restore();
     } else {
       ctx.fillStyle = animal.id !== 'plain' ? animal.tint : mat.color;
-      ctx.fill();
+      ctx.fill(path);
     }
     ctx.save();
-    ctx.clip();
-    const lines = Math.floor(3 + lo.crumple * 7);
+    ctx.clip(path);
+    // 平らなうちは答案用紙の罫線が見える
+    if (e < 0.75 && !img) {
+      ctx.strokeStyle = `rgba(76, 140, 200, ${0.45 * (1 - e)})`;
+      ctx.lineWidth = Math.max(1, r * 0.04);
+      for (let k = -5; k <= 5; k++) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.4, k * r * 0.26);
+        ctx.lineTo(r * 1.4, k * r * 0.26 + Math.sin(k + shape.n) * r * 0.12 * e);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(224, 90, 71, ${0.4 * (1 - e)})`;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, -r * 1.6);
+      ctx.lineTo(-r * 0.85, r * 1.6);
+      ctx.stroke();
+    }
+    // しわ：押した回数ぶん
+    const lines = Math.min(12, shape.n);
     ctx.strokeStyle = mat.shade;
     ctx.lineWidth = Math.max(1, r * 0.055);
     for (let i = 0; i < lines; i++) {
@@ -933,7 +950,7 @@ export class WorldRenderer2D {
     ctx.restore();
     ctx.strokeStyle = '#1B2A24';
     ctx.lineWidth = Math.max(1.5, r * 0.07);
-    ctx.stroke();
+    ctx.stroke(path);
     ctx.restore();
   }
 
