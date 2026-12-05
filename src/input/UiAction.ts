@@ -2,7 +2,7 @@
  * CHAOS TOSS の UI アクション（キャンバス上のボタン → ViewModel への指示）
  * SeriesShell（RULER FLICK から流用）が使う型もここで定義する。
  */
-export type ActiveModal = 'NONE' | 'SHOP' | 'RESEARCH' | 'TUTORIAL' | 'UPGRADE';
+export type ActiveModal = 'NONE' | 'SHOP' | 'RESEARCH' | 'TUTORIAL' | 'UPGRADE' | 'STAGES';
 
 export type UiActionPayload =
   | { readonly type: 'NAVIGATE'; readonly route: 'HOME' }

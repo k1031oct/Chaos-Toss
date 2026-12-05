@@ -463,7 +463,7 @@ export class SeriesShell {
       dockY,
       btnW,
       btnH,
-      p.shareUrlCopied ? '✓ COPIED' : '🔗 URL共有',
+      p.shareUrlCopied ? '✓ コピー' : '🔗 URL共有',
       { active: p.shareUrlCopied, accent: SERIES_COLORS.accentPrimary, fontSize: 11.5 },
       { type: 'SHARE_REPLAY_URL' },
       p.registerHit
