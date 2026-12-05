@@ -12,6 +12,7 @@
 import { SCORE, TOSS } from './TossConstants';
 import type { AnimalTemplate, EnchantId, PaperMaterial } from '../data/PaperCatalog';
 import type { ObstacleDef, StageDef, TargetKind } from '../data/StageData';
+import { ROOM, stageColliders, type Collider } from './StageGeometry';
 
 export interface Vec3 {
   x: number;
@@ -19,7 +20,7 @@ export interface Vec3 {
   z: number;
 }
 
-export type BallStatus = 'ready' | 'flying' | 'burned' | 'fried' | 'floating' | 'stopped' | 'failed' | 'abducted' | 'vacuumed';
+export type BallStatus = 'ready' | 'flying' | 'burned' | 'fried' | 'floating' | 'stopped' | 'failed' | 'abducted' | 'vacuumed' | 'binned';
 
 export interface BallState {
   x: number;
@@ -78,6 +79,8 @@ export type TossEventKind =
   | 'throw'
   | 'bounceFloor'
   | 'bounceSoft'
+  | 'bounceWall'
+  | 'bin'
   | 'burn'
   | 'fry'
   | 'float'
@@ -135,6 +138,8 @@ export class TossSim {
   public phase: 'ready' | 'flying' | 'resolved' = 'ready';
   public outcome: TossOutcome | null = null;
   private flightFrames = 0;
+  /** 当たり判定のある物（置き物・ターゲット本体・段ボール板） */
+  public readonly colliders: ReadonlyArray<Collider>;
   private readonly sample: FlowSample = { flowX: 0, flowY: 0, flowZ: 0, heat: 0, vortex: 0 };
 
   public constructor(
@@ -146,6 +151,7 @@ export class TossSim {
     startTime = 0
   ) {
     this.time = startTime;
+    this.colliders = stageColliders(stage);
     this.obstacles = stage.obstacles.map((o) => ({
       def: o,
       x: o.x,
@@ -348,6 +354,14 @@ export class TossSim {
       } else if (b.status === 'abducted') {
         b.y += 4.5 * dt;
         b.fade = Math.max(0, b.fade - dt * 0.8);
+      } else if (b.status === 'binned') {
+        // ゴミ箱の底まで落ちて残る
+        const tg = this.stage.target;
+        const floorY = (tg.kind === 'bin' ? tg.y : 0) + b.radius;
+        if (b.y > floorY) {
+          b.vy -= TOSS.GRAVITY * dt;
+          b.y = Math.max(floorY, b.y + b.vy * dt);
+        }
       } else if (b.status === 'vacuumed') {
         b.fade = Math.max(0, b.fade - dt * 3);
       }
@@ -422,6 +436,9 @@ export class TossSim {
     const ay = -TOSS.GRAVITY + relVy * drag + animal.glideLift * Math.max(0, b.vz) * (1.2 - lo.crumple * 0.6);
     const az = relVz * drag * TOSS.DRAG_Z_MUL * surfaceMul;
     b.maxCurve = Math.max(b.maxCurve, Math.abs(pkt.flowX * alpha));
+    /** 動く前の高さ（ターゲットの上面に「上から」乗ったかどうかの判定用。横から潜り込んだら側面に当たる） */
+    const prevY = b.y;
+    const grip = mat.grip ?? 1;
     b.vx += ax * dt;
     b.vy += ay * dt;
     b.vz += az * dt;
@@ -487,7 +504,7 @@ export class TossSim {
       }
     } else if (tgt.kind === 'pan') {
       const d = Math.hypot(b.x - tgt.x, b.z - tgt.z);
-      if (b.y <= tgt.y + b.radius && b.y >= tgt.y - 0.4 && d < tgt.rimR) {
+      if (b.y <= tgt.y + b.radius && b.y >= tgt.y - 0.4 && prevY >= tgt.y - 0.05 && d < tgt.rimR) {
         if (d <= tgt.r * 0.92) {
           const horiz = Math.hypot(b.vx, b.vz);
           if ((mat.waterproof || animal.skipMul > 1.3) && horiz > 6.2 && b.bounces === 0) {
@@ -529,9 +546,11 @@ export class TossSim {
         }
       }
     } else if (tgt.kind === 'cushion') {
-      const d = Math.hypot(b.x - tgt.x, b.z - tgt.z);
+      // 座布団は四角（見た目と同じ一辺 1.76r）。上から乗ったときだけ止める判定、横からは側面に当たる
+      const half = tgt.r * 0.88;
       const top = 0.36;
-      if (d < tgt.r && b.y <= top + b.radius) {
+      const onTop = Math.abs(b.x - tgt.x) < half && Math.abs(b.z - tgt.z) < half;
+      if (onTop && b.y <= top + b.radius && prevY >= top + b.radius - 0.03) {
         b.y = top + b.radius;
         if (Math.abs(b.vy) > 1.15) {
           b.vy = Math.abs(b.vy) * bounce * 0.78;
@@ -542,8 +561,8 @@ export class TossSim {
         } else {
           b.vy = 0;
           b.onSurface = true;
-          b.vx *= Math.pow(0.06, dt);
-          b.vz *= Math.pow(0.06, dt);
+          b.vx *= Math.pow(0.06, dt * grip);
+          b.vz *= Math.pow(0.06, dt * grip);
           b.vrot *= Math.pow(0.05, dt);
           if (Math.hypot(b.vx, b.vz) < 0.32) {
             b.settleTimer += dt;
@@ -560,7 +579,7 @@ export class TossSim {
     } else if (tgt.kind === 'bed') {
       const inBed = Math.abs(b.x - tgt.x) < tgt.halfW && Math.abs(b.z - tgt.z) < tgt.halfD;
       const top = tgt.y + 0.25;
-      if (inBed && b.y <= top + b.radius) {
+      if (inBed && b.y <= top + b.radius && prevY >= top + b.radius - 0.03) {
         b.y = top + b.radius;
         if (Math.abs(b.vy) > 1.1) {
           b.vy = Math.abs(b.vy) * (bounce * 0.85 + 0.14);
@@ -571,8 +590,8 @@ export class TossSim {
         } else {
           b.vy = 0;
           b.onSurface = true;
-          b.vx *= Math.pow(0.08, dt);
-          b.vz *= Math.pow(0.08, dt);
+          b.vx *= Math.pow(0.08, dt * grip);
+          b.vz *= Math.pow(0.08, dt * grip);
           if (Math.hypot(b.vx, b.vz) < 0.35) {
             b.settleTimer += dt;
             if (b.settleTimer >= TOSS.PIN_SETTLE_SEC) {
@@ -588,7 +607,23 @@ export class TossSim {
           }
         }
       }
+    } else if (tgt.kind === 'bin') {
+      // ゴミ箱：口の内側を、縁より下まで落ちたら入った（壁は当たり判定で跳ね返る）
+      const d = Math.hypot(b.x - tgt.x, b.z - tgt.z);
+      if (d < tgt.r && b.y < tgt.y + Math.max(tgt.h * 0.55, b.radius + 0.05) && b.y > tgt.y - 0.1) {
+        b.status = 'binned';
+        b.vx = 0;
+        b.vz = 0;
+        this.emit('bin', b, 1);
+        const badges: ScoreBadge[] = [{ icon: tgt.y > 0.05 ? '🏀' : '🗑', points: SCORE.TARGET_BONUS.bin + (tgt.y > 0.05 ? SCORE.HOOP_BONUS : 0) }];
+        if (b.smashedCat) badges.push({ icon: '🐾', points: SCORE.CAT_SMASH });
+        return { badges, bullseye: false };
+      }
     }
+
+    // ----- 置き物・ターゲット本体・部屋の壁 -----
+    this.collideSolids(b, bounce, grip, dt);
+    if (b.status !== 'flying') return null;
 
     // ----- 床 -----
     if (b.y <= b.radius) {
@@ -602,8 +637,8 @@ export class TossSim {
       } else {
         b.vy = 0;
         b.onSurface = true;
-        b.vx *= Math.pow(0.05, dt);
-        b.vz *= Math.pow(0.05, dt);
+        b.vx *= Math.pow(0.05, dt * grip);
+        b.vz *= Math.pow(0.05, dt * grip);
         if (Math.hypot(b.vx, b.vz) < 0.28) {
           b.settleTimer += dt;
           if (b.settleTimer > TOSS.FLOOR_SETTLE_SEC) b.status = 'failed';
@@ -617,6 +652,132 @@ export class TossSim {
       this.emit('outOfBounds', b, 0);
     }
     return null;
+  }
+
+  /**
+   * 固い物（置き物・ターゲット本体・段ボール板）と部屋の壁との当たり。
+   * 紙くずを球として、いちばん近い面から押し出し、法線方向の速度を跳ね返す。
+   * 上面にゆっくり乗ったら床と同じく「止まる」（止まったら失敗）。
+   */
+  private collideSolids(b: BallState, bounce: number, grip: number, dt: number): void {
+    const r = b.radius;
+    for (const c of this.colliders) {
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
+      let depth = 0;
+      if (c.kind === 'box') {
+        if (b.x < c.minX - r || b.x > c.maxX + r || b.y < c.minY - r || b.y > c.maxY + r || b.z < c.minZ - r || b.z > c.maxZ + r) continue;
+        const dx = b.x - clamp(b.x, c.minX, c.maxX);
+        const dy = b.y - clamp(b.y, c.minY, c.maxY);
+        const dz = b.z - clamp(b.z, c.minZ, c.maxZ);
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > 1e-9) {
+          if (dist >= r) continue;
+          nx = dx / dist;
+          ny = dy / dist;
+          nz = dz / dist;
+          depth = r - dist;
+        } else {
+          // 中心がめり込んだ：いちばん浅い面から出す
+          const pens = [b.x - c.minX, c.maxX - b.x, b.y - c.minY, c.maxY - b.y, b.z - c.minZ, c.maxZ - b.z];
+          let k = 0;
+          for (let i = 1; i < 6; i++) if (pens[i] < pens[k]) k = i;
+          const sgn = k % 2 === 0 ? -1 : 1;
+          if (k < 2) nx = sgn;
+          else if (k < 4) ny = sgn;
+          else nz = sgn;
+          depth = pens[k] + r;
+        }
+      } else {
+        const ex = b.x - c.x;
+        const ez = b.z - c.z;
+        const d = Math.hypot(ex, ez);
+        if (d > c.rOut + r || b.y < c.y0 - r || b.y > c.y1 + r) continue;
+        if (c.rIn > 0 && d < c.rIn - r && b.y < c.y1) continue;
+        const ux = d > 1e-9 ? ex / d : 1;
+        const uz = d > 1e-9 ? ez / d : 0;
+        const er = d - clamp(d, c.rIn, c.rOut);
+        const ey = b.y - clamp(b.y, c.y0, c.y1);
+        const dist = Math.hypot(er, ey);
+        if (dist > 1e-9) {
+          if (dist >= r) continue;
+          nx = (ux * er) / dist;
+          nz = (uz * er) / dist;
+          ny = ey / dist;
+          depth = r - dist;
+        } else {
+          const out = c.rOut - d;
+          const inn = c.rIn > 0 ? d - c.rIn : Infinity;
+          const up = c.y1 - b.y;
+          const down = b.y - c.y0;
+          const m = Math.min(out, inn, up, down);
+          if (m === up) ny = 1;
+          else if (m === down) ny = -1;
+          else if (m === out) {
+            nx = ux;
+            nz = uz;
+          } else {
+            nx = -ux;
+            nz = -uz;
+          }
+          depth = m + r;
+        }
+      }
+      b.x += nx * depth;
+      b.y += ny * depth;
+      b.z += nz * depth;
+      this.contact(b, nx, ny, nz, bounce, grip, dt);
+    }
+
+    // 部屋の壁（左右・奥）：すり抜けずに跳ね返る
+    if (b.y < ROOM.height) {
+      if (b.x > ROOM.halfX - r) {
+        b.x = ROOM.halfX - r;
+        this.contact(b, -1, 0, 0, bounce, grip, dt);
+      } else if (b.x < -ROOM.halfX + r) {
+        b.x = -ROOM.halfX + r;
+        this.contact(b, 1, 0, 0, bounce, grip, dt);
+      }
+      if (b.z > ROOM.backZ - r) {
+        b.z = ROOM.backZ - r;
+        this.contact(b, 0, 0, -1, bounce, grip, dt);
+      }
+    }
+  }
+
+  /** 面に当たったときの速度の変化（n は面から外向きの単位ベクトル） */
+  private contact(b: BallState, nx: number, ny: number, nz: number, bounce: number, grip: number, dt: number): void {
+    const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+    if (vn >= 0) return;
+    if (ny > 0.6 && -vn < 1.2) {
+      // 上面にそっと乗った：床と同じく止まる
+      b.vx -= vn * nx;
+      b.vy -= vn * ny;
+      b.vz -= vn * nz;
+      b.onSurface = true;
+      const damp = Math.pow(0.05, dt * grip);
+      b.vx *= damp;
+      b.vz *= damp;
+      if (Math.hypot(b.vx, b.vz) < 0.28) {
+        b.settleTimer += dt;
+        if (b.settleTimer > TOSS.FLOOR_SETTLE_SEC) b.status = 'failed';
+      }
+      return;
+    }
+    // 跳ね返り：法線成分は反発係数で反転、接線成分は少し摩擦で減る
+    const tx = b.vx - vn * nx;
+    const ty = b.vy - vn * ny;
+    const tz = b.vz - vn * nz;
+    const fr = 0.82;
+    b.vx = tx * fr - vn * bounce * nx;
+    b.vy = ty * fr - vn * bounce * ny;
+    b.vz = tz * fr - vn * bounce * nz;
+    if (-vn > 0.8) {
+      b.bounces++;
+      b.vrot = -b.vrot * 0.6;
+      this.emit(ny > 0.6 ? 'bounceFloor' : 'bounceWall', b, Math.min(1, -vn / 5));
+    }
   }
 
   private resolve(success: boolean, ball: BallState | null, badges: ScoreBadge[], bullseye: boolean): void {
@@ -676,4 +837,8 @@ export class TossSim {
     }
     return this.outcome;
   }
+}
+
+function clamp(v: number, a: number, b: number): number {
+  return v < a ? a : v > b ? b : v;
 }

@@ -172,11 +172,17 @@ export class TossAudio {
           this.throwWhoosh(e.intensity);
           break;
         case 'bounceFloor':
+        case 'bounceWall':
         case 'rimHit':
           this.bounce(false, e.intensity);
           break;
         case 'bounceSoft':
           this.bounce(true, e.intensity);
+          break;
+        case 'bin':
+          // ゴミ箱の底に落ちる：鈍い音を2回
+          this.bounce(false, 0.7);
+          this.bounce(true, 0.5);
           break;
         case 'burn':
         case 'fireproofBounce':

@@ -56,7 +56,7 @@ export const TOSS = {
   CAT_COOLDOWN: 1.2,
 
   /** 場外判定 */
-  BOUNDS: { maxZ: 16.5, minZ: -1.0, maxAbsX: 9.5, maxY: 14.0 },
+  BOUNDS: { maxZ: 17.5, minZ: -1.0, maxAbsX: 10.5, maxY: 14.0 },
   /** 手元で丸めた形の効き（CrumpleShape） */
   SHAPE: {
     /** 平たさ 1 のとき空気の受け方 ×(1+この値) */
@@ -83,8 +83,11 @@ export const SCORE = {
     river: 130,
     cushion: 150,
     bedCenter: 200,
-    bedEdge: 130
+    bedEdge: 130,
+    bin: 110
   },
+  /** 宙に浮いたゴミ箱（バスケットゴール）に入れた */
+  HOOP_BONUS: 60,
   WATER_SKIP: 50,
   CAT_SMASH: 50,
   CUSHION_NO_BOUNCE: 50

@@ -45,11 +45,16 @@ describe('丸める操作', () => {
     expect(fly(left)).toBeLessThan(fly(even) - 0.2);
   });
   it('平らな紙は玉より手前に落ちる（空気をたくさん受ける）', () => {
+    // 最初に床へ着いた奥行き（部屋の壁や置き物で跳ね返った後の位置ではなく）
     const land = (s: CrumpleShape): number => {
       const sim = new TossSim(open, lo('copy', s), 1);
       sim.throwBall({ dx: 0, dy: -160 });
-      sim.runToEnd();
-      return sim.balls[0].z;
+      const b = sim.balls[0];
+      for (let i = 0; i < 600 && sim.phase === 'flying'; i++) {
+        sim.step();
+        if (b.y <= b.radius + 0.001) return b.z;
+      }
+      return b.z;
     };
     expect(land(FLAT_SHEET)).toBeLessThan(land(press('copy', center(8))) - 0.5);
   });

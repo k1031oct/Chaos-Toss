@@ -21,6 +21,19 @@ describe('ViewModel 手元の紙', () => {
   });
 });
 
+describe('ViewModel 紙の見た目', () => {
+  it('画像を取り込んだあとに紙を選ぶと、画像は外れて選んだ紙になる', () => {
+    const vm = new TossViewModel();
+    vm.startStage(0);
+    vm.setCustomImage({ canvas: {} as HTMLCanvasElement, enchant: 'heavy', avg: 'rgb(0,0,0)' });
+    expect(vm.sim.loadout.enchant).toBe('heavy');
+    vm.selectPaper('tissue');
+    expect(vm.customImage).toBeNull();
+    expect(vm.sim.loadout.enchant).toBeNull();
+    expect(vm.sim.loadout.paper.id).toBe('tissue');
+  });
+});
+
 describe('ViewModel 3投制', () => {
   it('外し続けると 3投で終わり、結果は1回だけ・ポイントは増えない', () => {
     const vm = new TossViewModel();

@@ -5,7 +5,8 @@
 import { SeriesShell, SERIES_COLORS, SERIES_FONTS, chalkRoundRect } from './SeriesShell';
 import type { RegisterHitFn, UiActionPayload } from '../input/UiAction';
 import type { TossViewModel } from '../viewmodel/TossViewModel';
-import { STAGES, STAGE_COUNT } from '../data/StageData';
+import { STAGES, STAGE_COUNT, type TargetKind } from '../data/StageData';
+import { drawPaperThumb } from '../render/PaperArt';
 import { getPaper, getAnimal, getEnchant } from '../data/PaperCatalog';
 import { TOSS } from '../core/TossConstants';
 import { isWebTrial } from '../data/EditionConfig';
@@ -19,21 +20,23 @@ export interface HudExtras {
 
 const TOP_H = 52;
 
-/** 失敗・成功の一言（ブラックジョーク講評）。ステージ別 */
-const QUIPS_OK: ReadonlyArray<string> = [
-  '手紙は灰になった。誰も読まない。',
-  '座布団の上で静かに眠る紙くず。先生はまだ来ない。',
-  'カラッと揚がった。食べないでください。',
-  '用水路は今日も何でも流していく。',
-  'ど真ん中。全員見てた。'
-];
-const QUIPS_NG: ReadonlyArray<string> = [
-  '焼け残った手紙が風に舞っている。',
-  '座布団は紙くずを拒んだ。',
-  '油は待っている。',
-  '川は流れ、紙くずは流れなかった。',
-  '布団の外で朝を迎えた。'
-];
+/** 失敗・成功の一言（ブラックジョーク講評）。ターゲットの種類別 */
+const QUIPS_OK: Readonly<Record<TargetKind, string>> = {
+  flame: '手紙は灰になった。誰も読まない。',
+  cushion: '座布団の上で静かに眠る紙くず。先生はまだ来ない。',
+  pan: 'カラッと揚がった。食べないでください。',
+  river: '用水路は今日も何でも流していく。',
+  bed: 'ど真ん中。全員見てた。',
+  bin: '証拠はゴミ箱の底へ。'
+};
+const QUIPS_NG: Readonly<Record<TargetKind, string>> = {
+  flame: '焼け残った手紙が風に舞っている。',
+  cushion: '座布団は紙くずを拒んだ。',
+  pan: '油は待っている。',
+  river: '川は流れ、紙くずは流れなかった。',
+  bed: '布団の外で朝を迎えた。',
+  bin: 'ゴミ箱の横に、拾われない紙くず。'
+};
 
 export class TossHud {
   public render(ctx: CanvasRenderingContext2D, w: number, h: number, vm: TossViewModel, x: HudExtras, hit: RegisterHitFn): void {
@@ -338,7 +341,7 @@ export class TossHud {
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
     const out = r.outcome;
-    const idx = vm.mode === 'DAILY' ? 4 : Math.max(0, vm.stageIndex);
+    const kind = vm.stage.target.kind;
     const badges = out.badges.map((b) => b.icon).join(' ');
     const canNext = vm.mode === 'STAGE' && out.success && vm.stageIndex + 1 < STAGE_COUNT;
     const nextAction: UiActionPayload = canNext ? { type: 'NEXT_STAGE' } : { type: 'RETRY_STAGE' };
@@ -350,7 +353,7 @@ export class TossHud {
       seriesIndexLabel: '02/06',
       headline: out.success ? (out.bullseye ? '花丸！ど真ん中' : '合格！') : '再提出',
       scoreLine: out.success ? `${out.score} PT  ${badges}${r.isNewBest ? '  ★NEW' : ''}` : `${r.throwsUsed}/${TOSS.THROWS_PER_STAGE}`,
-      quipLine: out.success ? QUIPS_OK[idx] : QUIPS_NG[idx],
+      quipLine: out.success ? QUIPS_OK[kind] : QUIPS_NG[kind],
       shareUrlCopied: vm.clock - x.shareCopiedAt < 2,
       gifExporting: x.gifExporting,
       primaryNextLabel: canNext ? '次へ ▶' : 'もう一度 ↻',
@@ -365,9 +368,14 @@ export class TossHud {
   // ステージ選択
   // ---------------------------------------------------------------------------
   private drawStages(ctx: CanvasRenderingContext2D, w: number, h: number, vm: TossViewModel, hit: RegisterHitFn): void {
-    const mw = Math.min(520, w - 24);
+    const cols = 5;
+    const mw = Math.min(560, w - 20);
+    const gap = 6;
+    const tileW = (mw - 28 - (cols - 1) * gap) / cols;
+    const rows = Math.ceil(STAGE_COUNT / cols);
     const rowH = 50;
-    const mh = Math.min(h - TOP_H - 12, 52 + STAGE_COUNT * (rowH + 6) + rowH + 16);
+    const tileH = Math.max(40, Math.min(58, (h - TOP_H - 14 - 52 - rowH - 40 - (rows - 1) * gap) / rows));
+    const mh = Math.min(h - TOP_H - 12, 52 + rows * (tileH + gap) + rowH + 24);
     const mx = (w - mw) * 0.5;
     const my = Math.max(TOP_H + 6, (h - mh) * 0.5);
     this.backdrop(ctx, w, h, hit);
@@ -379,38 +387,50 @@ export class TossHud {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('🗺', mx + 18, my + 27);
+    // いま遊んでいるステージの名前
+    if (vm.mode === 'STAGE') {
+      ctx.fillStyle = SERIES_COLORS.textSecondary;
+      ctx.font = `700 ${mw < 420 ? 10.5 : 12}px ${SERIES_FONTS.sans}`;
+      ctx.fillText(`${vm.stageIndex + 1}. ${vm.stage.nameJa}`, mx + 46, my + 27, mw - 110);
+    }
     const best = vm.profile.getState().custom.bestByStage;
-    let y = my + 52;
-    const rw = mw - 28;
     for (let i = 0; i < STAGE_COUNT; i++) {
       const st = STAGES[i];
-      const unlocked = i + 1 <= vm.unlockedStage;
+      const tx = mx + 14 + (i % cols) * (tileW + gap);
+      const ty = my + 52 + Math.floor(i / cols) * (tileH + gap);
+      const inEdition = vm.bridge.isStageAvailable(i + 1);
+      const unlocked = inEdition && i + 1 <= vm.unlockedStage;
       const active = vm.mode === 'STAGE' && vm.stageIndex === i;
       ctx.save();
       ctx.globalAlpha = unlocked ? 1 : 0.45;
-      SeriesShell.drawChalkButton(ctx, mx + 14, y, rw, rowH, '', { active }, unlocked ? { type: 'SELECT_STAGE', stageIndex: i } : undefined, hit);
-      ctx.font = `800 20px ${SERIES_FONTS.sans}`;
+      // 本編のステージ（WEB試遊）は押すとダウンロード版の案内
+      const action: UiActionPayload | undefined = unlocked || !inEdition ? { type: 'SELECT_STAGE', stageIndex: i } : undefined;
+      SeriesShell.drawChalkButton(ctx, tx, ty, tileW, tileH, '', { active }, action, hit);
       ctx.textAlign = 'center';
+      ctx.font = `800 ${tileH < 48 ? 16 : 19}px ${SERIES_FONTS.sans}`;
       ctx.fillStyle = SERIES_COLORS.accentPrimary;
-      ctx.fillText(unlocked ? st.ruleIcon : '🔒', mx + 40, y + rowH * 0.5);
-      ctx.textAlign = 'left';
+      ctx.fillText(unlocked ? st.ruleIcon : '🔒', tx + tileW * 0.5, ty + tileH * 0.42);
       ctx.fillStyle = SERIES_COLORS.textSecondary;
       ctx.font = `700 10px ${SERIES_FONTS.mono}`;
-      ctx.fillText(`${i + 1}`, mx + 62, y + 15);
-      ctx.fillStyle = SERIES_COLORS.textPrimary;
-      ctx.font = `800 ${mw < 400 ? 11 : 13}px ${SERIES_FONTS.sans}`;
-      ctx.fillText(st.nameJa, mx + 62, y + 33, rw - 120);
+      ctx.textAlign = 'left';
+      ctx.fillText(`${i + 1}`, tx + 5, ty + 10);
       const b = best[String(i)];
       if (b) {
-        ctx.textAlign = 'right';
+        ctx.textAlign = 'center';
         ctx.fillStyle = SERIES_COLORS.accentPrimary;
-        ctx.font = `700 11px ${SERIES_FONTS.mono}`;
-        ctx.fillText(`★${b}`, mx + 14 + rw - 10, y + 15);
+        ctx.font = `700 9.5px ${SERIES_FONTS.mono}`;
+        ctx.fillText(`★${b}`, tx + tileW * 0.5, ty + tileH - 9);
+      } else if (!inEdition) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = SERIES_COLORS.accentDanger;
+        ctx.font = `700 9px ${SERIES_FONTS.mono}`;
+        ctx.fillText('DL', tx + tileW * 0.5, ty + tileH - 9);
       }
       ctx.restore();
-      y += rowH + 6;
     }
     // デイリー・練習
+    const rw = mw - 28;
+    const y = my + 52 + rows * (tileH + gap) + 4;
     const half = (rw - 8) / 2;
     SeriesShell.drawChalkButton(ctx, mx + 14, y, half, rowH, '📅 今日の一投', { accent: SERIES_COLORS.accentPhysics, active: vm.mode === 'DAILY' }, { type: 'START_DAILY' }, hit);
     SeriesShell.drawChalkButton(ctx, mx + 22 + half, y, half, rowH, '∞ 練習', { active: vm.mode === 'SANDBOX', accent: SERIES_COLORS.accentSuccess }, { type: 'NAVIGATE', route: 'HOME' }, hit);
@@ -421,12 +441,18 @@ export class TossHud {
   // ---------------------------------------------------------------------------
   private drawShop(ctx: CanvasRenderingContext2D, w: number, h: number, vm: TossViewModel, x: HudExtras, hit: RegisterHitFn): void {
     const papers = vm.shopPapers;
-    const cols = w < 520 ? 2 : 4;
+    const cols = w < 520 ? 3 : 4;
     const mw = Math.min(620, w - 20);
-    const cellW = (mw - 28 - (cols - 1) * 8) / cols;
+    const gap = 8;
+    const cellW = (mw - 28 - (cols - 1) * gap) / cols;
     const cellH = 92;
-    const rows = Math.ceil(papers.length / cols);
-    const mh = Math.min(h - TOP_H - 14, 70 + rows * (cellH + 8) + 74);
+    // 画面に入るだけの行数で、紙をページに分ける
+    const fitRows = Math.max(1, Math.floor((h - TOP_H - 14 - 52 - 74 - 6) / (cellH + gap)));
+    const rows = Math.min(fitRows, Math.ceil(papers.length / cols));
+    const perPage = rows * cols;
+    const pages = Math.max(1, Math.ceil(papers.length / perPage));
+    const page = Math.min(vm.shopPage, pages - 1);
+    const mh = Math.min(h - TOP_H - 14, 52 + rows * (cellH + gap) + 74);
     const mx = (w - mw) * 0.5;
     const my = Math.max(TOP_H + 6, (h - mh) * 0.5);
     this.backdrop(ctx, w, h, hit);
@@ -441,39 +467,57 @@ export class TossHud {
     ctx.fillStyle = SERIES_COLORS.accentPrimary;
     ctx.font = `700 14px ${SERIES_FONTS.mono}`;
     ctx.fillText(`${vm.profile.getState().points} PT`, mx + 50, my + 27);
+    if (pages > 1) {
+      // ページ送り ◀ 1/4 ▶
+      const px = mx + mw - 44 - 128;
+      SeriesShell.drawChalkButton(ctx, px, my + 10, 36, 32, '◀', { fontSize: 13 }, page > 0 ? { type: 'SHOP_PAGE', delta: -1 } : undefined, hit);
+      SeriesShell.drawChalkButton(ctx, px + 82, my + 10, 36, 32, '▶', { fontSize: 13 }, page < pages - 1 ? { type: 'SHOP_PAGE', delta: 1 } : undefined, hit);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = SERIES_COLORS.textSecondary;
+      ctx.font = `700 12px ${SERIES_FONTS.mono}`;
+      ctx.fillText(`${page + 1}/${pages}`, px + 59, my + 27);
+    }
 
     const pts = vm.profile.getState().points;
-    papers.forEach((p, i) => {
+    papers.slice(page * perPage, (page + 1) * perPage).forEach((p, i) => {
       const c = i % cols;
       const r = Math.floor(i / cols);
-      const cx = mx + 14 + c * (cellW + 8);
-      const cy = my + 52 + r * (cellH + 8);
-      if (cy + cellH > my + mh - 70) return;
+      const cx = mx + 14 + c * (cellW + gap);
+      const cy = my + 52 + r * (cellH + gap);
       const owned = vm.owns('paper', p.id);
       const equipped = vm.paperId === p.id;
       const edition = vm.isAvailableInEdition('paper', p.id);
       ctx.save();
       ctx.globalAlpha = edition ? 1 : 0.5;
       SeriesShell.drawChalkButton(ctx, cx, cy, cellW, cellH, '', { active: equipped }, { type: 'BUY_PAPER', paperId: p.id }, hit);
+      // 紙の形と柄（切り抜いた見本）
+      drawPaperThumb(ctx, p, cx + cellW * 0.5, cy + 24, 36);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `24px ${SERIES_FONTS.sans}`;
-      ctx.fillText(p.icon, cx + cellW * 0.5, cy + 22);
+      ctx.font = `14px ${SERIES_FONTS.sans}`;
+      ctx.fillText(p.icon, cx + 14, cy + 14);
       ctx.fillStyle = SERIES_COLORS.textPrimary;
-      ctx.font = `800 11.5px ${SERIES_FONTS.sans}`;
-      ctx.fillText(p.nameJa, cx + cellW * 0.5, cy + 47, cellW - 8);
+      ctx.font = `800 ${cellW < 130 ? 10 : 11.5}px ${SERIES_FONTS.sans}`;
+      ctx.fillText(p.nameJa, cx + cellW * 0.5, cy + 51, cellW - 8);
       // 重さ・風・はね の 5段階ゲージ（記号のみ）
-      drawStatBars(ctx, cx + cellW * 0.5 - 33, cy + 62, p.stats);
+      drawStatBars(ctx, cx + cellW * 0.5 - 33, cy + 64, p.stats);
       ctx.font = `700 11px ${SERIES_FONTS.mono}`;
       if (!edition) {
         ctx.fillStyle = SERIES_COLORS.textSecondary;
-        ctx.fillText('🔒', cx + cellW * 0.5, cy + 81);
+        ctx.fillText('🔒', cx + cellW * 0.5, cy + 82);
       } else if (equipped) {
         ctx.fillStyle = SERIES_COLORS.accentSuccess;
-        ctx.fillText('✓', cx + cellW * 0.5, cy + 81);
+        ctx.fillText('✓', cx + cellW * 0.5, cy + 82);
       } else if (!owned) {
         ctx.fillStyle = pts >= p.cost ? SERIES_COLORS.accentPrimary : SERIES_COLORS.accentDanger;
-        ctx.fillText(`${p.cost} PT`, cx + cellW * 0.5, cy + 81);
+        ctx.fillText(`${p.cost} PT`, cx + cellW * 0.5, cy + 82);
+      }
+      // 特性の印（燃えない・水に強い・猫・止まる）
+      const marks = `${p.fireproof ? '🔥' : ''}${p.waterproof ? '💧' : ''}${p.catCalm ? '🐱' : ''}${p.smashCat ? '💥' : ''}${p.grip > 1.4 ? '🧲' : ''}`;
+      if (marks) {
+        ctx.font = `10px ${SERIES_FONTS.sans}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(marks, cx + cellW - 4, cy + 12);
       }
       ctx.restore();
     });
@@ -622,13 +666,13 @@ export class TossHud {
 function upgradeReasonText(reason: string): string {
   switch (reason) {
     case 'PAPER':
-      return '🧈🪙🥫 紙 7種';
+      return '🧾💌🍬📦 紙 26種';
     case 'ANIMAL':
       return '🦢🐸🐧🐱 動物の紙';
     case 'IMAGE':
       return '🖼 画像を丸める';
     case 'STAGE':
-      return 'ステージ';
+      return `全${STAGE_COUNT}ステージ`;
     default:
       return reason;
   }

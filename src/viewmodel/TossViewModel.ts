@@ -71,6 +71,8 @@ export class TossViewModel {
   public researchMode = false;
   public customImage: CustomImage | null = null;
   public toast: { text: string; at: number } | null = null;
+  /** ショップの紙の何ページ目か */
+  public shopPage = 0;
   /** 画面全体の時計（秒・演出用） */
   public clock = 0;
   /** このフレームの物理イベント（描画・音用） */
@@ -350,6 +352,8 @@ export class TossViewModel {
   public selectPaper(id: string): void {
     if (!this.owns('paper', id)) return;
     this.profile.update((p) => ({ ...p, equippedMap: { ...p.equippedMap, paper: id } }));
+    // 紙を選び直したら取り込んだ画像は外す（画像が残っていると選んだ紙の柄が見えないため）
+    this.customImage = null;
     if (this.sim.phase === 'ready') this.shape = FLAT_SHEET;
     this.refreshReadySim();
   }
@@ -371,6 +375,8 @@ export class TossViewModel {
       unlockedIds: [...p.unlockedIds, `paper:${id}`],
       equippedMap: { ...p.equippedMap, paper: id }
     }));
+    this.customImage = null;
+    if (this.sim.phase === 'ready') this.shape = FLAT_SHEET;
     this.refreshReadySim();
     return 'BOUGHT';
   }
@@ -476,6 +482,9 @@ export class TossViewModel {
         if (r === 'NO_POINTS') this.showToast('PT ✕');
         break;
       }
+      case 'SHOP_PAGE':
+        this.shopPage = Math.max(0, this.shopPage + a.delta);
+        break;
       case 'NEW_SHEET':
         this.newSheet();
         break;
