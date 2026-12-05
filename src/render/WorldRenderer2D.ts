@@ -7,9 +7,11 @@ import { cardboardSprite, SPRITE_PAD, artSize, type CardboardArtKind } from './C
 import { bakeChalkboardBackdrop } from './fx/TextureKit';
 import type { TossViewModel } from '../viewmodel/TossViewModel';
 import type { BallState, TossEvent, TossSim } from '../core/TossPhysics';
-import { TOSS } from '../core/TossConstants';
 import { getPaper, getAnimal } from '../data/PaperCatalog';
-import type { StageDef } from '../data/StageData';
+import type { PropDef, StageDef } from '../data/StageData';
+import { THEMES } from '../data/ThemeData';
+import { BIN_WALL, BOARD_D, DESK, ROOM, stageProps, standeeSpots } from '../core/StageGeometry';
+import { paperTexture, SHEET_HALF_H, SHEET_HALF_W } from './PaperArt';
 import { seededRandom } from './fx/SeededNoise';
 import { crumpleOutline, ballness } from './CrumpleOutline';
 
@@ -189,7 +191,7 @@ export class WorldRenderer2D {
       if (vm.researchMode) this.drawResearch(ctx, sim);
       this.drawTarget(ctx, vm.stage, vm.clock);
       this.drawFan(ctx, vm.stage, sim, vm.clock);
-      this.drawSpectators(ctx, vm.stage, vm.clock);
+      this.drawSpectators();
       this.drawWindRibbons(ctx, sim, vm.clock, vm.researchMode);
     } else if (vm.researchMode) {
       this.drawResearch(ctx, sim);
@@ -199,6 +201,7 @@ export class WorldRenderer2D {
     const items: Array<{ z: number; draw: () => void }> = [];
     if (this.drawWorld) {
       for (const o of sim.obstacles) items.push({ z: o.z, draw: () => this.drawObstacle(ctx, o, vm.clock) });
+      for (const p of stageProps(vm.stage)) items.push({ z: p.z, draw: () => this.drawProp(ctx, p) });
     }
     for (const b of sim.balls) items.push({ z: b.z, draw: () => this.drawBall(ctx, b, vm, aim) });
     items.sort((a, b) => b.z - a.z);
@@ -241,152 +244,112 @@ export class WorldRenderer2D {
     return true;
   }
 
-  /** 遠景（チョーク線画の教室・校舎） */
+  /** 部屋の壁（当たり判定の ROOM と同じ位置）と窓 */
   private drawThemeProps(ctx: CanvasRenderingContext2D, stage: StageDef, t: number): void {
+    void t;
+    const theme = THEMES[stage.theme];
+    const X = ROOM.halfX;
+    const Z = ROOM.backZ;
     ctx.save();
     ctx.strokeStyle = 'rgba(244,241,234,0.22)';
     ctx.lineWidth = 1.5;
-    const Z = 15;
-    // 奥の壁と窓
+    // 奥の壁と左右の壁の線
     ctx.beginPath();
-    this.line(ctx, [-9, 0, Z], [-9, 6, Z]);
-    this.line(ctx, [9, 0, Z], [9, 6, Z]);
+    this.line(ctx, [-X, 0, Z], [X, 0, Z]);
+    this.line(ctx, [-X, 0, Z], [-X, 6, Z]);
+    this.line(ctx, [X, 0, Z], [X, 6, Z]);
+    this.line(ctx, [-X, 0, 1.2], [-X, 0, Z]);
+    this.line(ctx, [X, 0, 1.2], [X, 0, Z]);
+    this.line(ctx, [-X, 1, 2], [-X, 1, Z]);
+    this.line(ctx, [X, 1, 2], [X, 1, Z]);
     ctx.stroke();
-    const windows = stage.theme === 'canal' ? 0 : 3;
-    for (let i = 0; i < windows; i++) {
-      const x0 = -6 + i * 4.4;
-      if (this.poly(ctx, [
-        [x0, 2.2, Z],
-        [x0 + 3, 2.2, Z],
-        [x0 + 3, 4.8, Z],
-        [x0, 4.8, Z]
-      ])) {
-        ctx.fillStyle = 'rgba(76,201,240,0.05)';
+    if (theme.wall === 'windows' || theme.wall === 'blackboard' || theme.wall === 'fence') {
+      const n = theme.wall === 'blackboard' ? 1 : 3;
+      for (let i = 0; i < n; i++) {
+        const x0 = n === 1 ? -3.5 : -6 + i * 4.4;
+        const w = n === 1 ? 7 : 3;
+        if (this.poly(ctx, [
+          [x0, 2.2, Z],
+          [x0 + w, 2.2, Z],
+          [x0 + w, 4.8, Z],
+          [x0, 4.8, Z]
+        ])) {
+          ctx.fillStyle = theme.wall === 'blackboard' ? 'rgba(20,40,30,0.35)' : 'rgba(76,201,240,0.05)';
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /** 置き物（3D 版・当たり判定と同じ寸法） */
+  private drawProp(ctx: CanvasRenderingContext2D, p: PropDef): void {
+    ctx.save();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(244,241,234,0.7)';
+    switch (p.kind) {
+      case 'box':
+        this.drawBox(ctx, p.x, p.y ?? 0, p.z, p.w, p.h, p.d, p.color);
+        break;
+      case 'board':
+        this.drawBox(ctx, p.x, p.y ?? 0, p.z, p.w, p.h, BOARD_D, p.color);
+        break;
+      case 'desk': {
+        const w = p.w ?? DESK.w;
+        const d = p.d ?? DESK.d;
+        const h = p.h ?? DESK.h;
+        ctx.beginPath();
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.line(ctx, [p.x + sx * (w / 2 - DESK.leg), 0, p.z + sz * (d / 2 - DESK.leg)], [p.x + sx * (w / 2 - DESK.leg), h, p.z + sz * (d / 2 - DESK.leg)]);
+        ctx.strokeStyle = 'rgba(184,196,190,0.8)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        this.drawBox(ctx, p.x, h - DESK.top, p.z, w, DESK.top, d, p.color ?? DESK.color);
+        break;
+      }
+      case 'pillar': {
+        const y0 = p.y ?? 0;
+        const b = this.cam.project(p.x, y0, p.z - p.r, this.p0);
+        if (!b) break;
+        const bx = b.x;
+        const by = b.y;
+        const rw = p.r * b.scale;
+        const tp = this.cam.project(p.x, y0 + p.h, p.z - p.r, this.p1);
+        if (!tp) break;
+        ctx.beginPath();
+        ctx.rect(bx - rw, tp.y, rw * 2, by - tp.y);
+        ctx.fillStyle = withAlpha(p.color, 0.45);
         ctx.fill();
         ctx.stroke();
         ctx.beginPath();
-        this.line(ctx, [x0 + 1.5, 2.2, Z], [x0 + 1.5, 4.8, Z]);
+        ctx.ellipse(tp.x, tp.y, rw, rw * 0.3, 0, 0, Math.PI * 2);
+        ctx.fillStyle = withAlpha(p.color, 0.65);
+        ctx.fill();
         ctx.stroke();
-      }
-    }
-    switch (stage.theme) {
-      case 'incinerator': {
-        // れんがの焼却炉と煙突
-        if (this.poly(ctx, [
-          [-1.6, 0, Z - 1],
-          [1.6, 0, Z - 1],
-          [1.6, 2.4, Z - 1],
-          [-1.6, 2.4, Z - 1]
-        ])) {
-          ctx.fillStyle = 'rgba(224,90,71,0.08)';
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        this.line(ctx, [0.6, 2.4, Z - 1], [0.6, 7, Z - 1]);
-        this.line(ctx, [1.2, 2.4, Z - 1], [1.2, 7, Z - 1]);
-        ctx.stroke();
-        // 煙
-        for (let i = 0; i < 5; i++) {
-          const k = ((t * 0.25 + i / 5) % 1);
-          const p = this.cam.project(0.9 + Math.sin(k * 6 + i) * 0.5, 7 + k * 4, Z - 1, this.p0);
-          if (p) {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, (6 + k * 18) * (p.scale / 60), 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(184,196,190,${0.18 * (1 - k)})`;
-            ctx.fill();
-          }
-        }
-        break;
-      }
-      case 'infirmary': {
-        // カーテンレールとカーテン
-        ctx.beginPath();
-        this.line(ctx, [-7, 5.4, Z - 2], [7, 5.4, Z - 2]);
-        ctx.stroke();
-        for (let i = 0; i < 9; i++) {
-          ctx.beginPath();
-          this.line(ctx, [-7 + i * 0.5, 5.4, Z - 2], [-7.2 + i * 0.5 + Math.sin(t + i) * 0.05, 1.2, Z - 2]);
-          ctx.strokeStyle = 'rgba(82,183,136,0.25)';
-          ctx.stroke();
-        }
-        break;
-      }
-      case 'homeec': {
-        // 調理台
-        if (this.poly(ctx, [
-          [-8, 0.9, Z - 3],
-          [8, 0.9, Z - 3],
-          [8, 0, Z - 3],
-          [-8, 0, Z - 3]
-        ])) {
-          ctx.fillStyle = 'rgba(244,241,234,0.04)';
-          ctx.fill();
-          ctx.stroke();
-        }
-        // 換気扇
-        const c = this.cam.project(-4, 4.2, Z, this.p0);
-        if (c) {
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, 0.8 * c.scale, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let i = 0; i < 4; i++) {
-            const a = t * 6 + (i * Math.PI) / 2;
-            ctx.beginPath();
-            ctx.moveTo(c.x, c.y);
-            ctx.lineTo(c.x + Math.cos(a) * 0.7 * c.scale, c.y + Math.sin(a) * 0.7 * c.scale);
-            ctx.stroke();
-          }
-        }
-        break;
-      }
-      case 'canal': {
-        // 校舎の裏とフェンス
-        if (this.poly(ctx, [
-          [-9, 0, Z],
-          [9, 0, Z],
-          [9, 7, Z],
-          [-9, 7, Z]
-        ])) {
-          ctx.fillStyle = 'rgba(244,241,234,0.03)';
-          ctx.fill();
-          ctx.stroke();
-        }
-        for (let r = 0; r < 3; r++) {
-          for (let i = 0; i < 6; i++) {
-            if (this.poly(ctx, [
-              [-8 + i * 2.8, 2.4 + r * 1.5, Z],
-              [-6.4 + i * 2.8, 2.4 + r * 1.5, Z],
-              [-6.4 + i * 2.8, 3.4 + r * 1.5, Z],
-              [-8 + i * 2.8, 3.4 + r * 1.5, Z]
-            ]))
-              ctx.stroke();
-          }
-        }
-        ctx.beginPath();
-        for (let i = -8; i <= 8; i += 0.8) this.line(ctx, [i, 0, 12.2], [i, 1.3, 12.2]);
-        this.line(ctx, [-8, 1.3, 12.2], [8, 1.3, 12.2]);
-        ctx.stroke();
-        break;
-      }
-      case 'tripRoom': {
-        // 襖と掛け軸
-        for (let i = 0; i < 4; i++) {
-          if (this.poly(ctx, [
-            [-8 + i * 4, 0, Z],
-            [-4 + i * 4, 0, Z],
-            [-4 + i * 4, 5.5, Z],
-            [-8 + i * 4, 5.5, Z]
-          ])) {
-            ctx.fillStyle = 'rgba(242,183,5,0.03)';
-            ctx.fill();
-            ctx.stroke();
-          }
-        }
         break;
       }
     }
     ctx.restore();
+  }
+
+  /** 箱：見える面（上・手前・カメラ側の横）を塗る */
+  private drawBox(ctx: CanvasRenderingContext2D, cx: number, y0: number, cz: number, w: number, h: number, d: number, color: string): void {
+    const x0 = cx - w / 2;
+    const x1 = cx + w / 2;
+    const z0 = cz - d / 2;
+    const z1 = cz + d / 2;
+    const y1 = y0 + h;
+    const faces: Array<{ pts: Array<[number, number, number]>; a: number }> = [];
+    if (x1 < 0) faces.push({ pts: [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], a: 0.32 });
+    if (x0 > 0) faces.push({ pts: [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], a: 0.32 });
+    if (y1 < 2.15) faces.push({ pts: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], a: 0.6 });
+    faces.push({ pts: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], a: 0.45 });
+    for (const f of faces) {
+      if (!this.poly(ctx, f.pts)) continue;
+      ctx.fillStyle = withAlpha(color, f.a);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   private drawFloor(ctx: CanvasRenderingContext2D, stage: StageDef): void {
@@ -649,6 +612,50 @@ export class WorldRenderer2D {
         ctx.fillStyle = 'rgba(244,241,234,0.75)';
         ctx.fill();
       }
+    } else if (tgt.kind === 'bin') {
+      const R = tgt.r + BIN_WALL;
+      const top = this.cam.project(tgt.x, tgt.y + tgt.h, tgt.z, this.p0);
+      const bot = this.cam.project(tgt.x, tgt.y, tgt.z, this.p1);
+      if (top && bot) {
+        const rt = R * top.scale;
+        const rb = R * bot.scale * (tgt.y > 0.05 ? 0.8 : 0.92);
+        if (tgt.y > 0.05) {
+          // バスケットゴール：支柱と板
+          const pole = this.cam.project(tgt.x, 0, tgt.z + tgt.r + 0.9);
+          const brd = this.cam.project(tgt.x, tgt.y + 1.05, tgt.z + tgt.r + 0.3);
+          if (pole && brd) {
+            ctx.beginPath();
+            ctx.moveTo(pole.x, pole.y);
+            ctx.lineTo(pole.x, brd.y);
+            ctx.strokeStyle = 'rgba(184,196,190,0.8)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            const bw = 0.9 * brd.scale;
+            ctx.fillStyle = 'rgba(244,241,234,0.3)';
+            ctx.fillRect(brd.x - bw, brd.y, bw * 2, 1.3 * brd.scale);
+            ctx.strokeStyle = '#F4F1EA';
+            ctx.strokeRect(brd.x - bw, brd.y, bw * 2, 1.3 * brd.scale);
+          }
+        }
+        ctx.beginPath();
+        ctx.moveTo(top.x - rt, top.y);
+        ctx.lineTo(bot.x - rb, bot.y);
+        ctx.ellipse(bot.x, bot.y, rb, rb * 0.36, 0, Math.PI, 0, true);
+        ctx.lineTo(top.x + rt, top.y);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(143,184,168,0.35)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(244,241,234,0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(top.x, top.y, rt, rt * 0.36, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(20,30,26,0.55)';
+        ctx.fill();
+        ctx.strokeStyle = tgt.y > 0.05 ? '#E05A47' : '#F2B705';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -717,10 +724,10 @@ export class WorldRenderer2D {
   }
 
   private drawFan(ctx: CanvasRenderingContext2D, stage: StageDef, sim: TossSim, t: number): void {
-    const fx = stage.wind.fanSide * TOSS.FAN.x;
-    // 扇風機の向き：風下側を向く（反転して描く）
-    const p = this.drawSprite(ctx, 'fan', fx, 0, TOSS.FAN.z, 2.1, { flip: stage.wind.fanSide > 0 });
-    if (p) {
+    // 扇風機と見物人（段ボール板。当たり判定と同じ位置）
+    for (const s of standeeSpots(stage)) {
+      const p = this.drawSprite(ctx, s.kind, s.x, 0, s.z, s.h, { flip: s.flip, rot: s.kind === 'fan' ? 0 : Math.sin(t * 0.9 + s.x) * 0.02 });
+      if (s.kind !== 'fan' || !p) continue;
       // 回る羽の残像
       const r = 0.55 * p.scale;
       const cy = p.y - 1.42 * p.scale;
@@ -739,13 +746,8 @@ export class WorldRenderer2D {
     }
   }
 
-  private drawSpectators(ctx: CanvasRenderingContext2D, stage: StageDef, t: number): void {
-    // 見物するクラスメイト（段ボール）
-    const side = -stage.wind.fanSide;
-    this.drawSprite(ctx, 'kidA', side * 6.2, 0, 12.5, 2.6, { rot: Math.sin(t * 0.9) * 0.02 });
-    if (stage.theme === 'tripRoom' || stage.theme === 'homeec') {
-      this.drawSprite(ctx, 'kidB', side * 4.6, 0, 13.4, 2.4, { rot: Math.sin(t * 1.1 + 1) * 0.02, flip: true });
-    }
+  private drawSpectators(): void {
+    // 見物人は drawFan で扇風機と一緒に描く（standeeSpots）
   }
 
   private drawWindRibbons(ctx: CanvasRenderingContext2D, sim: TossSim, t: number, research: boolean): void {
@@ -868,13 +870,14 @@ export class WorldRenderer2D {
     const lo = vm.sim.loadout;
     const mat = getPaper(lo.paper.id);
     const animal = getAnimal(lo.animal.id);
-    const shape = { t: lo.crumple, l: lo.lop ?? 0, f: lo.flat ?? 0, n: b.status === 'ready' ? vm.shape.n : vm.shape.n };
-    const pts = crumpleOutline(shape, this.outline);
+    const img = vm.customImage && lo.enchant ? vm.customImage : null;
+    const shape = { t: lo.crumple, l: lo.lop ?? 0, f: lo.flat ?? 0, n: vm.shape.n };
+    const pts = crumpleOutline(shape, this.outline, img ? 'rect' : mat.cut);
     const e = ballness(shape.t);
     // 押した瞬間にきゅっと縮む
     const pulse = b.status === 'ready' ? Math.max(0, 1 - (vm.clock - vm.lastSqueezeAt) * 6) : 0;
     ctx.save();
-    ctx.globalAlpha = b.fade;
+    ctx.globalAlpha = b.fade * (mat.finish === 'clear' && !img ? 0.8 : 1);
     if (b.status === 'burned') ctx.filter = 'brightness(0.4)';
     ctx.translate(x, y);
     // 平らな紙は手元でほぼ正面を向き、玉になるほど回転が見える
@@ -888,35 +891,20 @@ export class WorldRenderer2D {
       else path.lineTo(vx, vy);
     }
     path.closePath();
-    const img = vm.customImage;
-    if (img && lo.enchant) {
-      ctx.save();
-      ctx.clip(path);
-      ctx.drawImage(img.canvas, -r, -r, r * 2, r * 2);
-      ctx.fillStyle = mat.id === 'gold' ? 'rgba(242, 201, 76, 0.28)' : 'rgba(27, 42, 36, 0.14)';
-      ctx.fillRect(-r, -r, r * 2, r * 2);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = animal.id !== 'plain' ? animal.tint : mat.color;
-      ctx.fill(path);
-    }
     ctx.save();
     ctx.clip(path);
-    // 平らなうちは答案用紙の罫線が見える
-    if (e < 0.75 && !img) {
-      ctx.strokeStyle = `rgba(76, 140, 200, ${0.45 * (1 - e)})`;
-      ctx.lineWidth = Math.max(1, r * 0.04);
-      for (let k = -5; k <= 5; k++) {
-        ctx.beginPath();
-        ctx.moveTo(-r * 1.4, k * r * 0.26);
-        ctx.lineTo(r * 1.4, k * r * 0.26 + Math.sin(k + shape.n) * r * 0.12 * e);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = `rgba(224, 90, 71, ${0.4 * (1 - e)})`;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.85, -r * 1.6);
-      ctx.lineTo(-r * 0.85, r * 1.6);
-      ctx.stroke();
+    if (img) {
+      ctx.drawImage(img.canvas, -r * SHEET_HALF_W, -r * SHEET_HALF_H, r * SHEET_HALF_W * 2, r * SHEET_HALF_H * 2);
+    } else {
+      // 紙ごとの柄（丸めるほど柄は小さく・暗く、しわに隠れる）
+      ctx.fillStyle = mat.color;
+      ctx.fill(path);
+      const k = 1 - e * 0.35;
+      ctx.drawImage(paperTexture(mat, animal), -r * SHEET_HALF_W * k, -r * SHEET_HALF_H * k, r * SHEET_HALF_W * 2 * k, r * SHEET_HALF_H * 2 * k);
+    }
+    if (e > 0) {
+      ctx.fillStyle = `rgba(27,42,36,${0.22 * e})`;
+      ctx.fill(path);
     }
     // しわ：押した回数ぶん
     const lines = Math.min(12, shape.n);
@@ -931,21 +919,14 @@ export class WorldRenderer2D {
       ctx.lineTo(Math.cos(a2) * r * 0.85, Math.sin(a2) * r * 0.85);
       ctx.stroke();
     }
-    if (!img && animal.id !== 'plain' && lo.crumple < 0.85) {
-      ctx.font = `${Math.max(10, Math.round(r * 0.95))}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.globalAlpha = (1 - lo.crumple * 0.65) * b.fade;
-      ctx.fillText(animal.icon, 0, 0);
-    }
-    // 金・アルミの光沢
-    if (mat.id === 'gold' || mat.id === 'foil') {
+    // 金属・つやのある紙の光沢
+    if (!img && (mat.finish === 'metal' || mat.finish === 'gloss')) {
       const g = ctx.createLinearGradient(-r, -r, r, r);
       g.addColorStop(0, 'rgba(255,255,255,0.0)');
-      g.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+      g.addColorStop(0.45, `rgba(255,255,255,${mat.finish === 'metal' ? 0.55 : 0.35})`);
       g.addColorStop(0.55, 'rgba(255,255,255,0.0)');
       ctx.fillStyle = g;
-      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
     }
     ctx.restore();
     ctx.strokeStyle = '#1B2A24';
@@ -967,4 +948,10 @@ export class WorldRenderer2D {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/** '#RRGGBB' → rgba(…, a) */
+function withAlpha(hex: string, a: number): string {
+  const v = parseInt(hex.replace('#', ''), 16);
+  return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
 }

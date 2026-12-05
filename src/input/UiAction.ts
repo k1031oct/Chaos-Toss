@@ -22,6 +22,7 @@ export type UiActionPayload =
   | { readonly type: 'SELECT_PAPER'; readonly paperId: string }
   | { readonly type: 'BUY_PAPER'; readonly paperId: string }
   | { readonly type: 'NEW_SHEET' }
+  | { readonly type: 'SHOP_PAGE'; readonly delta: number }
   | { readonly type: 'SELECT_ANIMAL'; readonly animalId: string }
   | { readonly type: 'IMPORT_IMAGE' }
   | { readonly type: 'RETRY_STAGE' }

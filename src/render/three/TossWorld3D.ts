@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { CAMERA, type Camera } from '../Camera';
 import { cardboardSprite, artSize, SPRITE_PAD, type CardboardArtKind } from '../CardboardArt';
 import { aimOffsetPx, type AimState } from '../WorldRenderer2D';
-import { LIGHTING_PRESETS, type TimeOfDay } from './LightingPresets';
+import { LIGHTING_PRESETS } from './LightingPresets';
 import { PostFx } from './PostFx';
 import type { TossViewModel } from '../../viewmodel/TossViewModel';
-import type { StageDef } from '../../data/StageData';
+import type { PropDef, StageDef } from '../../data/StageData';
+import { THEMES } from '../../data/ThemeData';
+import { BIN_WALL, BOARD_D, DESK, ROOM, stageProps, standeeSpots } from '../../core/StageGeometry';
 import type { BallState, ObstacleState } from '../../core/TossPhysics';
 import { getPaper, getAnimal } from '../../data/PaperCatalog';
 import { TOSS } from '../../core/TossConstants';
 import { createOffscreen } from '../fx/TextureKit';
-import { crumpleGeometry, answerSheetTexture } from './CrumpleMesh';
+import { crumpleGeometry, paperMap } from './CrumpleMesh';
 import { ballness } from '../CrumpleOutline';
 import { seededRandom } from '../fx/SeededNoise';
 
@@ -32,13 +34,7 @@ interface Standee {
   anchorY: number;
 }
 
-const THEME_TIME: Record<StageDef['theme'], TimeOfDay> = {
-  incinerator: 'afternoon',
-  infirmary: 'afternoon',
-  homeec: 'noon',
-  canal: 'afternoon',
-  tripRoom: 'morning'
-};
+
 
 function g2t(x: number, y: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
   return out.set(x, y, -z);
@@ -68,7 +64,6 @@ export class TossWorld3D {
   /** sim.obstacles と同じ順番（投げるたびに sim が作り直されても添字で対応させる） */
   private obstacleStandees: Array<{ st: Standee; beam: THREE.Mesh | null }> = [];
   private catPaw: Standee | null = null;
-  private fan: Standee | null = null;
   private fanBlades: THREE.Mesh | null = null;
   private flames: THREE.Mesh[] = [];
   private oil: THREE.Mesh | null = null;
@@ -238,7 +233,8 @@ export class TossWorld3D {
     this.waterTex = null;
     this.catPaw = null;
 
-    const preset = LIGHTING_PRESETS[THEME_TIME[stage.theme]];
+    const theme = THEMES[stage.theme];
+    const preset = LIGHTING_PRESETS[theme.time];
     this.hemi.color.setHex(preset.skyColor);
     this.hemi.groundColor.setHex(preset.groundColor);
     this.hemi.intensity = preset.hemiIntensity * 0.75;
@@ -266,50 +262,48 @@ export class TossWorld3D {
     floor.receiveShadow = shadows;
     root.add(floor);
 
-    // 奥の壁（黒板色）と窓
+    // 奥の壁（当たり判定の ROOM.backZ と同じ位置）
     const wallTex = new THREE.CanvasTexture(paintWall(stage.theme));
     wallTex.colorSpace = THREE.SRGBColorSpace;
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(32, 12), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 }));
-    wall.position.set(0, 6, -16);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.halfX * 2 + 0.2, 12), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 }));
+    wall.position.set(0, 6, -ROOM.backZ);
     wall.receiveShadow = shadows;
     root.add(wall);
-    // 壁の上（縦長画面で見える天井側）
-    const upper = new THREE.Mesh(new THREE.PlaneGeometry(32, 12), new THREE.MeshStandardMaterial({ color: stage.theme === 'canal' ? 0x9fc4d8 : 0x2a3a33, roughness: 1 }));
-    upper.position.set(0, 18, -16);
+    // 壁の上（縦長画面で見える天井側。屋外は空）
+    const upper = new THREE.Mesh(new THREE.PlaneGeometry(40, 12), new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.upperColor), roughness: 1 }));
+    upper.position.set(0, 18, -ROOM.backZ - 0.05);
     root.add(upper);
-    // 横の壁（左右）
+    // 横の壁（左右、当たり判定の ROOM.halfX と同じ位置）
     for (const side of [-1, 1]) {
-      const sw = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), new THREE.MeshStandardMaterial({ color: stage.theme === 'canal' ? 0x52604f : 0x2c3f37, roughness: 1 }));
-      sw.position.set(side * 11, 6, -5);
+      const sw = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.sideColor), roughness: 1 }));
+      sw.position.set(side * ROOM.halfX, 6, -3);
       sw.rotation.y = -side * Math.PI / 2;
+      sw.receiveShadow = shadows;
       root.add(sw);
+      // 腰の高さの帯（壁があることが分かるように）
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(30, 0.12), new THREE.MeshBasicMaterial({ color: 0xf4f1ea, transparent: true, opacity: 0.25 }));
+      band.position.set(side * (ROOM.halfX - 0.01), 1.0, -3);
+      band.rotation.y = -side * Math.PI / 2;
+      root.add(band);
     }
 
-    this.buildTheme(stage, root, shadows);
+    // 置き物（テーマ＋ステージ。すべて当たり判定あり）
+    for (const p of stageProps(stage)) this.buildProp(p, root, shadows);
     this.buildTarget(stage, root, shadows);
 
-    // 扇風機（段ボール）と羽の残像
-    this.fan = this.makeStandee('fan', 2.1);
-    this.placeStandee(this.fan, stage.wind.fanSide * TOSS.FAN.x, 0, TOSS.FAN.z, 0, stage.wind.fanSide > 0);
-    root.add(this.fan.group);
+    // 扇風機・見物人（段ボール。当たり判定あり）
+    for (const s of standeeSpots(stage)) {
+      const st = this.makeStandee(s.kind, s.h);
+      this.placeStandee(st, s.x, 0, s.z, 0, s.flip);
+      root.add(st.group);
+    }
     const blades = new THREE.Mesh(
       new THREE.RingGeometry(0.12, 0.55, 24, 1, 0, Math.PI * 1.2),
       new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
     );
-    blades.position.copy(g2t(stage.wind.fanSide * TOSS.FAN.x, 1.42, TOSS.FAN.z - 0.05));
+    blades.position.copy(g2t(stage.wind.fanSide * TOSS.FAN.x, 1.42, TOSS.FAN.z - 0.08));
     root.add(blades);
     this.fanBlades = blades;
-
-    // 見物人
-    const side = -stage.wind.fanSide;
-    const kidA = this.makeStandee('kidA', 2.6);
-    this.placeStandee(kidA, side * 6.2, 0, 12.5);
-    root.add(kidA.group);
-    if (stage.theme === 'tripRoom' || stage.theme === 'homeec') {
-      const kidB = this.makeStandee('kidB', 2.4);
-      this.placeStandee(kidB, side * 4.6, 0, 13.4, 0, true);
-      root.add(kidB.group);
-    }
 
     // お邪魔キャラ
     for (const o of obstacles) {
@@ -337,38 +331,50 @@ export class TossWorld3D {
     }
   }
 
-  private buildTheme(stage: StageDef, root: THREE.Group, shadows: boolean): void {
-    const mat = (c: number, r = 0.9): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-    const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      b.position.copy(g2t(x, y, z));
-      b.castShadow = shadows;
-      b.receiveShadow = shadows;
-      root.add(b);
-      return b;
+  /** 置き物（形は StageGeometry の当たり判定と同じ寸法） */
+  private buildProp(p: PropDef, root: THREE.Group, shadows: boolean): void {
+    const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, rough = 0.85): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: rough }));
+      m.position.copy(g2t(x, y, z));
+      m.castShadow = shadows;
+      m.receiveShadow = shadows;
+      root.add(m);
+      return m;
     };
-    switch (stage.theme) {
-      case 'incinerator':
-        box(3.4, 2.4, 2, mat(0x8a4b3a), 0, 1.2, 14.4);
-        box(0.7, 6, 0.7, mat(0x6f3b2e), 0.9, 4.8, 14.4);
+    switch (p.kind) {
+      case 'box': {
+        const y0 = p.y ?? 0;
+        add(new THREE.BoxGeometry(p.w, p.h, p.d), p.color, p.x, y0 + p.h / 2, p.z);
+        // 上の縁のハイライト（段差が見えるように）
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.01, 0.03, p.d + 0.01), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18 }));
+        edge.position.copy(g2t(p.x, y0 + p.h - 0.015, p.z));
+        root.add(edge);
         break;
-      case 'infirmary':
-        box(3.2, 0.7, 1.8, mat(0xe8ece6), -5.4, 0.35, 13);
-        box(3.2, 0.25, 1.8, mat(0xffffff), -5.4, 0.82, 13);
-        box(0.12, 3.6, 0.12, mat(0xb8c4be, 0.4), -3.2, 1.8, 12);
+      }
+      case 'board': {
+        const y0 = p.y ?? 0;
+        add(new THREE.BoxGeometry(p.w, p.h, BOARD_D), p.color, p.x, y0 + p.h / 2, p.z, 0.95);
+        // 脚
+        add(new THREE.BoxGeometry(0.06, Math.min(0.5, p.h * 0.3), 0.5), '#6B4A2E', p.x - p.w * 0.4, Math.min(0.25, p.h * 0.15), p.z + 0.2);
+        add(new THREE.BoxGeometry(0.06, Math.min(0.5, p.h * 0.3), 0.5), '#6B4A2E', p.x + p.w * 0.4, Math.min(0.25, p.h * 0.15), p.z + 0.2);
         break;
-      case 'homeec':
-        box(16, 0.9, 1.4, mat(0xc9c2b2), 0, 0.45, 14);
-        box(1.6, 1.6, 0.2, mat(0x6b7a74, 0.5), -4, 4.2, 15.7);
+      }
+      case 'pillar': {
+        const y0 = p.y ?? 0;
+        add(new THREE.CylinderGeometry(p.r, p.r, p.h, 24), p.color, p.x, y0 + p.h / 2, p.z, 0.6);
         break;
-      case 'canal':
-        box(18, 1.0, 0.3, mat(0x7a8580), 0, 0.5, 12.2);
-        box(18, 7, 0.4, mat(0xd8d2c0), 0, 3.5, 15.4);
+      }
+      case 'desk': {
+        const w = p.w ?? DESK.w;
+        const d = p.d ?? DESK.d;
+        const h = p.h ?? DESK.h;
+        const col = p.color ?? DESK.color;
+        add(new THREE.BoxGeometry(w, DESK.top, d), col, p.x, h - DESK.top / 2, p.z, 0.7);
+        const lx = w / 2 - DESK.leg;
+        const lz = d / 2 - DESK.leg;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(DESK.leg, h - DESK.top, DESK.leg), '#8A9A94', p.x + sx * lx, (h - DESK.top) / 2, p.z + sz * lz, 0.5);
         break;
-      case 'tripRoom':
-        box(3.6, 0.5, 1.2, mat(0x6b4a2e), 5.2, 0.25, 13.6);
-        box(0.2, 2.4, 0.06, mat(0xf4f1ea), 0, 3.6, 15.8);
-        break;
+      }
     }
   }
 
@@ -462,6 +468,38 @@ export class TossWorld3D {
       ring.rotation.x = -Math.PI / 2;
       ring.position.copy(g2t(t.x, t.y + 0.34, t.z));
       root.add(ring);
+      if (t.y > 0.02) {
+        // 敷布団の下の台（当たり判定は床から布団の上まで）
+        const base = add(new THREE.Mesh(new THREE.BoxGeometry(t.halfW * 2, t.y, t.halfD * 2), new THREE.MeshStandardMaterial({ color: 0x8a6a40, roughness: 0.9 })));
+        base.position.copy(g2t(t.x, t.y / 2, t.z));
+      }
+    } else if (t.kind === 'bin') {
+      // ゴミ箱（網目の筒）。宙に浮いていればバスケットゴール
+      const binTex = new THREE.CanvasTexture(paintMesh());
+      binTex.colorSpace = THREE.SRGBColorSpace;
+      binTex.wrapS = binTex.wrapT = THREE.RepeatWrapping;
+      binTex.repeat.set(6, 2);
+      const wallMat = new THREE.MeshStandardMaterial({ color: t.y > 0.05 ? 0xffffff : 0x8fb8a8, map: binTex, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide, transparent: true, alphaTest: 0.3 });
+      const can = add(new THREE.Mesh(new THREE.CylinderGeometry(t.r + BIN_WALL, (t.r + BIN_WALL) * (t.y > 0.05 ? 0.8 : 0.92), t.h, 32, 1, true), wallMat));
+      can.position.copy(g2t(t.x, t.y + t.h / 2, t.z));
+      const rim = add(new THREE.Mesh(new THREE.TorusGeometry(t.r + BIN_WALL * 0.5, 0.045, 8, 40), new THREE.MeshStandardMaterial({ color: t.y > 0.05 ? 0xe05a47 : 0x5a6a64, roughness: 0.4, metalness: 0.5 })));
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.copy(g2t(t.x, t.y + t.h, t.z));
+      const glow = new THREE.Mesh(new THREE.RingGeometry(t.r * 0.2, t.r * 0.9, 32), new THREE.MeshBasicMaterial({ color: 0xf2b705, transparent: true, opacity: 0.35, depthWrite: false }));
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.copy(g2t(t.x, t.y + 0.02, t.z));
+      root.add(glow);
+      if (t.y > 0.05) {
+        const bottom = add(new THREE.Mesh(new THREE.CylinderGeometry(t.r + BIN_WALL, t.r + BIN_WALL, 0.06, 28), new THREE.MeshStandardMaterial({ color: 0x5a6a64 })));
+        bottom.position.copy(g2t(t.x, t.y - 0.03, t.z));
+        const pole = add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, t.y + 1.1, 12), new THREE.MeshStandardMaterial({ color: 0x3a4a44, metalness: 0.6, roughness: 0.4 })));
+        pole.position.copy(g2t(t.x, (t.y + 1.1) / 2, t.z + t.r + 0.9));
+        const board = add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, BOARD_D), new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 })));
+        board.position.copy(g2t(t.x, t.y - 0.25 + 0.65, t.z + t.r + 0.3));
+        const sq = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.5), new THREE.MeshBasicMaterial({ color: 0xe05a47, transparent: true, opacity: 0.8 }));
+        sq.position.copy(g2t(t.x, t.y + 0.35, t.z + t.r + 0.3 - BOARD_D / 2 - 0.01));
+        root.add(sq);
+      }
     }
   }
 
@@ -551,11 +589,11 @@ export class TossWorld3D {
         this.ballMeshes.set(b, m);
       }
       const shape = { t: lo.crumple, l: lo.lop ?? 0, f: lo.flat ?? 0, n: vm.shape.n };
-      m.geometry = crumpleGeometry(shape);
+      const img = vm.customImage && lo.enchant ? vm.customImage.canvas : null;
+      m.geometry = crumpleGeometry(shape, img ? 'rect' : paper.cut);
       const e = ballness(shape.t);
       const mat = m.material as THREE.MeshStandardMaterial;
       const prevMap = mat.map;
-      const img = vm.customImage && lo.enchant ? vm.customImage.canvas : null;
       if (img) {
         if (!this.customTex || this.customTex.src !== img) {
           this.customTex?.tex.dispose();
@@ -564,16 +602,16 @@ export class TossWorld3D {
           this.customTex = { src: img, tex };
         }
         mat.map = this.customTex.tex;
-        mat.color.set(0xffffff);
       } else {
-        mat.map = paper.id === 'foil' || paper.id === 'gold' ? null : answerSheetTexture();
-        mat.color.set(animal.id !== 'plain' ? animal.tint : paper.color);
+        // 紙ごとの柄（動物用紙なら動物の色と絵も刷ってある）
+        mat.map = paperMap(paper, animal);
       }
-      mat.metalness = paper.id === 'foil' ? 0.85 : paper.id === 'gold' ? 0.7 : 0;
-      mat.roughness = paper.id === 'foil' || paper.id === 'gold' ? 0.3 : 0.9;
-      if (paper.id === 'gold' && !img) mat.color.set(0xf2c94c);
+      mat.color.set(0xffffff);
+      const fin = img ? 'matte' : paper.finish;
+      mat.metalness = fin === 'metal' ? 0.75 : fin === 'gloss' ? 0.15 : 0;
+      mat.roughness = fin === 'metal' ? 0.3 : fin === 'gloss' ? 0.35 : 0.9;
       if (b.status === 'burned') mat.color.multiplyScalar(0.25);
-      mat.opacity = b.fade;
+      mat.opacity = b.fade * (fin === 'clear' ? 0.72 : 1);
       if (mat.map !== prevMap) mat.needsUpdate = true;
       m.visible = b.fade > 0.02;
       let x = b.x;
@@ -609,73 +647,93 @@ export class TossWorld3D {
 // -----------------------------------------------------------------------------
 // テクスチャ（コードで描く）
 // -----------------------------------------------------------------------------
-function paintFloor(theme: StageDef['theme']): HTMLCanvasElement {
+function paintFloor(themeId: StageDef['theme']): HTMLCanvasElement {
+  const theme = THEMES[themeId];
   const { canvas, ctx } = createOffscreen(256, 256);
-  const rnd = seededRandom(theme.length * 97);
-  if (theme === 'tripRoom') {
-    // 畳
-    ctx.fillStyle = '#b5b277';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let y = 0; y < 256; y += 3) {
-      ctx.fillStyle = `rgba(80,90,40,${0.08 + rnd() * 0.08})`;
-      ctx.fillRect(0, y, 256, 1);
-    }
-    ctx.fillStyle = '#3a3a2a';
-    ctx.fillRect(0, 0, 256, 6);
-    ctx.fillRect(0, 128, 256, 6);
-  } else if (theme === 'canal' || theme === 'incinerator') {
-    // 校舎裏の土・コンクリート
-    ctx.fillStyle = theme === 'canal' ? '#6f7d5e' : '#7a7066';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.12})`;
-      ctx.fillRect(rnd() * 256, rnd() * 256, 2, 2);
-    }
-  } else if (theme === 'homeec' || theme === 'infirmary') {
-    // タイル・リノリウム
-    ctx.fillStyle = theme === 'homeec' ? '#d8d4c8' : '#bcd0c6';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i <= 256; i += 64) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, 256);
-      ctx.moveTo(0, i);
-      ctx.lineTo(256, i);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 600; i++) {
-      ctx.fillStyle = `rgba(0,0,0,${rnd() * 0.06})`;
-      ctx.fillRect(rnd() * 256, rnd() * 256, 2, 2);
-    }
+  const rnd = seededRandom(themeId.length * 97 + themeId.charCodeAt(0));
+  ctx.fillStyle = theme.floorColor;
+  ctx.fillRect(0, 0, 256, 256);
+  switch (theme.floor) {
+    case 'tatami':
+      for (let y = 0; y < 256; y += 3) {
+        ctx.fillStyle = `rgba(80,90,40,${0.08 + rnd() * 0.08})`;
+        ctx.fillRect(0, y, 256, 1);
+      }
+      ctx.fillStyle = '#3a3a2a';
+      ctx.fillRect(0, 0, 256, 6);
+      ctx.fillRect(0, 128, 256, 6);
+      break;
+    case 'dirt':
+    case 'concrete':
+      for (let i = 0; i < 1400; i++) {
+        ctx.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.12})`;
+        ctx.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+      }
+      if (theme.floor === 'concrete') {
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, 0, 256, 256);
+      }
+      break;
+    case 'tile':
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 64) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 256);
+        ctx.moveTo(0, i);
+        ctx.lineTo(256, i);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 600; i++) {
+        ctx.fillStyle = `rgba(0,0,0,${rnd() * 0.06})`;
+        ctx.fillRect(rnd() * 256, rnd() * 256, 2, 2);
+      }
+      break;
+    case 'wood':
+    case 'gym':
+      // フローリング（板目）
+      for (let y = 0; y < 256; y += 32) {
+        ctx.fillStyle = `rgba(0,0,0,${0.04 + rnd() * 0.06})`;
+        ctx.fillRect(0, y, 256, 32);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(0, y, 256, 2);
+        const seam = rnd() * 256;
+        ctx.fillRect(seam, y, 2, 32);
+        for (let k = 0; k < 6; k++) {
+          ctx.fillStyle = `rgba(60,30,10,${rnd() * 0.08})`;
+          ctx.fillRect(0, y + 4 + rnd() * 24, 256, 1);
+        }
+      }
+      if (theme.floor === 'gym') {
+        ctx.strokeStyle = 'rgba(224,90,71,0.7)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 200);
+        ctx.lineTo(256, 200);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.beginPath();
+        ctx.arc(128, 64, 50, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
   }
   return canvas;
 }
 
-function paintWall(theme: StageDef['theme']): HTMLCanvasElement {
+function paintWall(themeId: StageDef['theme']): HTMLCanvasElement {
+  const theme = THEMES[themeId];
   const { canvas, ctx } = createOffscreen(512, 192);
-  const base = theme === 'canal' ? '#cfc8b4' : theme === 'tripRoom' ? '#d9c9a0' : theme === 'infirmary' ? '#dfe7e2' : theme === 'homeec' ? '#e4dfd2' : '#7b6a5c';
-  ctx.fillStyle = base;
+  const rnd = seededRandom(themeId.charCodeAt(1) * 31);
+  ctx.fillStyle = theme.wallColor;
   ctx.fillRect(0, 0, 512, 192);
-  if (theme === 'tripRoom') {
-    // 襖
-    ctx.strokeStyle = '#5a4630';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < 4; i++) ctx.strokeRect(8 + i * 126, 30, 118, 160);
-  } else if (theme === 'incinerator') {
-    // れんが
-    ctx.strokeStyle = 'rgba(40,20,15,0.5)';
-    ctx.lineWidth = 2;
-    for (let y = 0; y < 192; y += 16) {
-      for (let x = (y / 16) % 2 ? -16 : 0; x < 512; x += 32) ctx.strokeRect(x, y, 32, 16);
-    }
-  } else {
-    // 窓（空の色）
+  const windows = (): void => {
     for (let i = 0; i < 3; i++) {
       const x = 70 + i * 140;
       const g = ctx.createLinearGradient(0, 40, 0, 130);
-      g.addColorStop(0, '#9fd3f0');
+      g.addColorStop(0, theme.time === 'sunset' ? '#F0B07A' : '#9fd3f0');
       g.addColorStop(1, '#e8f4fa');
       ctx.fillStyle = g;
       ctx.fillRect(x, 40, 100, 90);
@@ -687,10 +745,115 @@ function paintWall(theme: StageDef['theme']): HTMLCanvasElement {
       ctx.lineTo(x + 50, 130);
       ctx.stroke();
     }
-    // 腰壁
-    ctx.fillStyle = 'rgba(60,70,60,0.35)';
-    ctx.fillRect(0, 160, 512, 32);
+  };
+  switch (theme.wall) {
+    case 'fusuma':
+      ctx.strokeStyle = '#5a4630';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 4; i++) ctx.strokeRect(8 + i * 126, 30, 118, 160);
+      break;
+    case 'brick':
+      ctx.strokeStyle = 'rgba(40,20,15,0.5)';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < 192; y += 16) {
+        for (let x = (y / 16) % 2 ? -16 : 0; x < 512; x += 32) ctx.strokeRect(x, y, 32, 16);
+      }
+      break;
+    case 'windows':
+      windows();
+      ctx.fillStyle = 'rgba(60,70,60,0.35)';
+      ctx.fillRect(0, 160, 512, 32);
+      break;
+    case 'plain':
+      ctx.fillStyle = 'rgba(60,70,60,0.18)';
+      for (let i = 0; i < 6; i++) ctx.fillRect(20 + i * 84, 30 + (i % 2) * 20, 60, 50);
+      break;
+    case 'blackboard':
+      // 黒板と時間割
+      ctx.fillStyle = '#2F453C';
+      ctx.fillRect(96, 40, 320, 110);
+      ctx.strokeStyle = '#8a6a40';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(96, 40, 320, 110);
+      ctx.strokeStyle = 'rgba(244,241,234,0.6)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(120, 64 + i * 20);
+        ctx.lineTo(220 + rnd() * 120, 64 + i * 20 + (rnd() - 0.5) * 4);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#F4F1EA';
+      ctx.fillRect(430, 50, 56, 74);
+      break;
+    case 'shelves':
+      // 本棚いっぱいの本
+      for (let row = 0; row < 4; row++) {
+        const y = 14 + row * 44;
+        ctx.fillStyle = '#6B4A2E';
+        ctx.fillRect(0, y + 38, 512, 6);
+        for (let x = 4; x < 508; ) {
+          const w = 8 + rnd() * 10;
+          const hh = 26 + rnd() * 10;
+          const cols = ['#C85A3A', '#4C8CC8', '#52B788', '#F2B705', '#8A5AA8', '#E8E2D2'];
+          ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
+          ctx.fillRect(x, y + 38 - hh, w, hh);
+          x += w + 1;
+        }
+      }
+      break;
+    case 'pegboard':
+      // 防音の穴あき壁と五線譜
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      for (let y = 8; y < 192; y += 14) for (let x = 8; x < 512; x += 14) ctx.fillRect(x, y, 3, 3);
+      ctx.strokeStyle = 'rgba(30,30,36,0.6)';
+      ctx.lineWidth = 2;
+      for (let l = 0; l < 5; l++) {
+        ctx.beginPath();
+        ctx.moveTo(60, 60 + l * 9);
+        ctx.lineTo(452, 60 + l * 9);
+        ctx.stroke();
+      }
+      break;
+    case 'fence':
+      // 屋上のフェンス越しの夕焼け
+      {
+        const g = ctx.createLinearGradient(0, 0, 0, 192);
+        g.addColorStop(0, '#F0B07A');
+        g.addColorStop(1, '#F8E0C0');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 192);
+        ctx.fillStyle = 'rgba(90,100,110,0.55)';
+        for (let i = 0; i < 8; i++) ctx.fillRect(i * 70, 110 + rnd() * 30, 50 + rnd() * 20, 82);
+        ctx.strokeStyle = 'rgba(70,80,90,0.7)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let k = -192; k < 512; k += 16) {
+          ctx.moveTo(k, 0);
+          ctx.lineTo(k + 192, 192);
+          ctx.moveTo(k + 192, 0);
+          ctx.lineTo(k, 192);
+        }
+        ctx.stroke();
+      }
+      break;
   }
+  return canvas;
+}
+
+/** ゴミ箱の網目 */
+function paintMesh(): HTMLCanvasElement {
+  const { canvas, ctx } = createOffscreen(32, 32);
+  ctx.clearRect(0, 0, 32, 32);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(0, 0, 32, 32);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(32, 32);
+  ctx.moveTo(32, 0);
+  ctx.lineTo(0, 32);
+  ctx.stroke();
   return canvas;
 }
 
