@@ -62,7 +62,7 @@ export class TossHud {
       default:
         break;
     }
-    if (vm.toast && vm.clock - vm.toast.at < 2.4) SeriesShell.drawChalkToast(ctx, w, vm.toast.text, vm.clock - vm.toast.at);
+    if (vm.toast && vm.clock - vm.toast.at < 2.4) SeriesShell.drawChalkToast(ctx, w, vm.toast.text, vm.clock - vm.toast.at, TOP_H + 44);
   }
 
   // ---------------------------------------------------------------------------
@@ -234,7 +234,7 @@ export class TossHud {
     // 紙（ショップ）
     const paper = getPaper(vm.paperId);
     const animal = getAnimal(vm.animalId);
-    const shopW = compact ? 64 : 120;
+    const shopW = compact ? 64 : 156;
     const sx = w - pad - shopW;
     SeriesShell.drawChalkButton(
       ctx,
@@ -247,6 +247,21 @@ export class TossHud {
       { type: 'OPEN_MODAL', modal: 'SHOP' },
       hit
     );
+    // 燃えない紙で焼却炉 → 「燃えない」印（文字なし）
+    if (paper.fireproof && vm.stage.target.kind === 'flame') {
+      ctx.save();
+      ctx.font = `13px ${SERIES_FONTS.sans}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔥', sx + shopW - 8, y + 6);
+      ctx.strokeStyle = SERIES_COLORS.accentDanger;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(sx + shopW - 16, y - 2);
+      ctx.lineTo(sx + shopW, y + 14);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (animal.id !== 'plain') {
       ctx.font = `14px ${SERIES_FONTS.sans}`;
       ctx.textAlign = 'center';

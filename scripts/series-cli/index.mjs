@@ -280,7 +280,8 @@ function generateSeriesCoverImage() {
   drawBitmapText(rgba, 'WEB DEMO + FREE WINDOWS EDITION', WIDTH * 0.5, 462, 2, [82, 183, 136, 1]);
 
   fs.mkdirSync(outDir, { recursive: true });
-  const coverPath = path.join(outDir, 'cover.png');
+  // 実際のストア用カバーはゲーム画面から撮った store-assets/cover.png。これは簡易版（上書きしないよう別名）
+  const coverPath = path.join(outDir, 'cover_simple.png');
   fs.writeFileSync(coverPath, encodePng(WIDTH, HEIGHT, rgba));
   console.log(`[series-cli] Generated cover image (630x500): ${coverPath}`);
 }
