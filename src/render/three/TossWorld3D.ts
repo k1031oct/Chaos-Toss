@@ -271,6 +271,10 @@ export class TossWorld3D {
     wall.position.set(0, 6, -16);
     wall.receiveShadow = shadows;
     root.add(wall);
+    // 壁の上（縦長画面で見える天井側）
+    const upper = new THREE.Mesh(new THREE.PlaneGeometry(32, 12), new THREE.MeshStandardMaterial({ color: stage.theme === 'canal' ? 0x9fc4d8 : 0x2a3a33, roughness: 1 }));
+    upper.position.set(0, 18, -16);
+    root.add(upper);
     // 横の壁（左右）
     for (const side of [-1, 1]) {
       const sw = new THREE.Mesh(new THREE.PlaneGeometry(26, 12), new THREE.MeshStandardMaterial({ color: stage.theme === 'canal' ? 0x52604f : 0x2c3f37, roughness: 1 }));
