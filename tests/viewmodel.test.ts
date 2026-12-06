@@ -60,14 +60,17 @@ describe('ViewModel 3投制', () => {
     const before = vm.profile.getState().points;
     // 成功する入力を探す（物理は決定論）
     let ok = false;
-    for (let dy = -100; dy >= -220 && !ok; dy -= 10) {
-      vm.startStage(0);
-      runUntil(vm, () => vm.canAim);
-      // 手元の紙を真ん中で4回ぎゅっと丸めてから投げる
-      for (let k = 0; k < 4; k++) vm.squeezeSheet(0, 0);
-      vm.release(0, dy);
-      runUntil(vm, () => vm.canAim || vm.result !== null);
-      ok = vm.result?.outcome.success === true;
+    // 風上へ少しずらす量（dx）と強さ（dy）を順に試す
+    for (let dx = 0; dx <= 60 && !ok; dx += 10) {
+      for (let dy = -100; dy >= -220 && !ok; dy -= 10) {
+        vm.startStage(0);
+        runUntil(vm, () => vm.canAim);
+        // 手元の紙を真ん中で4回ぎゅっと丸めてから投げる
+        for (let k = 0; k < 4; k++) vm.squeezeSheet(0, 0);
+        vm.release(dx, dy);
+        runUntil(vm, () => vm.canAim || vm.result !== null);
+        ok = vm.result?.outcome.success === true;
+      }
     }
     expect(ok).toBe(true);
     const gained = vm.result!.pointsGained;
