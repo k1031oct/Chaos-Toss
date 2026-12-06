@@ -3,6 +3,7 @@
  * ペイロード：{ v, st, d, t:[{ p, a, c, e, x, y, f }] }
  *  st=ステージ番号（0〜4）／d=本日の課題のシード（あれば）
  *  p=紙 a=動物 s=丸めた形[締まり,偏り,平たさ(×100),回数] e=画像効果ID(画像そのものは入れない) x,y=ドラッグ量(論理px, 整数) f=投げた時刻(フレーム)
+ *  u=紙の強化段階 w=凪の札（1）
  *  v=1（旧）は s の代わりに c=丸め段階(0..2)
  */
 import { decodeBase64Url, encodeBase64Url } from './Base64Url';
@@ -15,6 +16,10 @@ export interface ThrowRecord {
   /** 丸めた形（CrumpleShape を packShape したもの） */
   readonly s?: readonly [number, number, number, number];
   readonly e: string | null;
+  /** 紙の強化段階 [重り, 丸め, 止まり]（強化なしなら省略） */
+  readonly u?: readonly [number, number, number];
+  /** 凪の札を使った投げなら 1 */
+  readonly w?: 1;
   readonly x: number;
   readonly y: number;
   readonly f: number;

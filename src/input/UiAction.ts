@@ -23,6 +23,12 @@ export type UiActionPayload =
   | { readonly type: 'BUY_PAPER'; readonly paperId: string }
   | { readonly type: 'NEW_SHEET' }
   | { readonly type: 'SHOP_PAGE'; readonly delta: number }
+  | { readonly type: 'SHOP_TAB'; readonly tab: 'paper' | 'upgrade' | 'item' | 'look' }
+  | { readonly type: 'BUY_UPGRADE'; readonly track: 'wt' | 'cr' | 'st' }
+  | { readonly type: 'BUY_ITEM'; readonly itemId: 'extra' | 'calm' | 'guide' }
+  | { readonly type: 'TOGGLE_ITEM'; readonly itemId: 'calm' | 'guide' }
+  | { readonly type: 'USE_EXTRA_THROW' }
+  | { readonly type: 'BUY_COSMETIC'; readonly kind: 'trail' | 'cheer'; readonly id: string }
   | { readonly type: 'SELECT_ANIMAL'; readonly animalId: string }
   | { readonly type: 'IMPORT_IMAGE' }
   | { readonly type: 'RETRY_STAGE' }
