@@ -29,8 +29,13 @@ export interface BallState {
   vx: number;
   vy: number;
   vz: number;
+  /** 見た目の回転角（2D 表示用）と、その速さ */
   rot: number;
   vrot: number;
+  /** 角速度ベクトル ω（rad/s）。空気（マグヌス・回転抵抗）と接触の摩擦に効く */
+  wx: number;
+  wy: number;
+  wz: number;
   radius: number;
   status: BallStatus;
   settleTimer: number;
@@ -201,6 +206,9 @@ export class TossSim {
       vz: 0,
       rot: 0,
       vrot: 0,
+      wx: 0,
+      wy: 0,
+      wz: 0,
       radius: this.ballRadius,
       status: 'ready',
       settleTimer: 0,
@@ -238,6 +246,12 @@ export class TossSim {
     b.vx = (aimX / Math.max(120, h * 0.42)) * T.VX_K;
     b.vy = T.VY_BASE + (aimUp / Math.max(120, h * 0.38)) * T.VY_K * speedBoost;
     b.vz = T.VZ_BASE + normPower * T.VZ_K;
+    // 回転：手首で弾くとバックスピン（上が手前へ回る＝ωx<0）、横に狙うと横回転、偏った玉は自然に横回転がつく
+    const SP = TOSS.SPIN;
+    const side = Math.max(-1, Math.min(1, aimX / Math.max(120, h * 0.42)));
+    b.wx = -(SP.BACK_BASE + SP.BACK_K * Math.min(1, normPower));
+    b.wy = -side * SP.SIDE_K + (this.loadout.lop ?? 0) * SP.LOP_SIDE;
+    b.wz = 0;
     b.vrot = (aimX >= 0 ? 1 : -1) * (5 + normPower * 10);
     if (this.loadout.paper.mass > 1.8) {
       b.vy *= 0.94;
@@ -423,7 +437,18 @@ export class TossSim {
     const relVx = pkt.flowX - b.vx;
     const relVy = pkt.flowY * mat.thermalBoost - b.vy;
     const relVz = pkt.flowZ - b.vz;
-    const drag = TOSS.DRAG_K * alpha;
+    // 回転と空気：丸まっているほど回転が空気に効く（平たい紙は下のひらひらで表す）
+    const SP = TOSS.SPIN;
+    const spinEff = lo.crumple;
+    const relSpeed = Math.hypot(relVx, relVy, relVz);
+    const wMag = Math.hypot(b.wx, b.wy, b.wz);
+    const spinRatio = relSpeed > 1e-6 ? Math.min(1.5, (b.radius * wMag) / relSpeed) : 0;
+    const drag = TOSS.DRAG_K * alpha * (1 + SP.SPIN_DRAG_K * spinRatio * spinEff);
+    // マグヌス力：ω × (紙くずの空気に対する速度) = ω × (−rel)
+    const mk = SP.MAGNUS_K * alpha * b.radius * spinEff;
+    const magX = mk * (b.wy * -relVz - b.wz * -relVy);
+    const magY = mk * (b.wz * -relVx - b.wx * -relVz);
+    const magZ = mk * (b.wx * -relVy - b.wy * -relVx);
     // 面に乗っている紙くずは接地摩擦で風に流されにくい（プロトタイプでは風で座布団から吹き飛ばされ、止める系がほぼ不可能だった）
     const surfaceMul = b.onSurface ? 0.1 : 1;
     b.onSurface = false;
@@ -434,9 +459,17 @@ export class TossSim {
     const shapeAx = !airborne
       ? 0
       : lop * TOSS.SHAPE.LOP_K * Math.max(0, b.vz) + flat * TOSS.SHAPE.FLUTTER_K * Math.sin(this.time * TOSS.SHAPE.FLUTTER_FREQ + this.throwIndex * 1.7);
-    const ax = relVx * drag * surfaceMul + shapeAx;
-    const ay = -TOSS.GRAVITY + relVy * drag + animal.glideLift * Math.max(0, b.vz) * (1.2 - lo.crumple * 0.6);
-    const az = relVz * drag * TOSS.DRAG_Z_MUL * surfaceMul;
+    const air = airborne ? 1 : 0;
+    const ax = relVx * drag * surfaceMul + shapeAx + magX * air;
+    const ay = -TOSS.GRAVITY + relVy * drag + animal.glideLift * Math.max(0, b.vz) * (1.2 - lo.crumple * 0.6) + magY * air;
+    const az = relVz * drag * TOSS.DRAG_Z_MUL * surfaceMul + magZ * air;
+    // 空気で回転が少しずつ弱まる
+    if (airborne) {
+      const k = Math.exp(-SP.AIR_DECAY * alpha * dt);
+      b.wx *= k;
+      b.wy *= k;
+      b.wz *= k;
+    }
     b.maxCurve = Math.max(b.maxCurve, Math.abs(pkt.flowX * alpha));
     /** 動く前の高さ（ターゲットの上面に「上から」乗ったかどうかの判定用。横から潜り込んだら側面に当たる） */
     const prevY = b.y;
@@ -447,6 +480,8 @@ export class TossSim {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.z += b.vz * dt;
+    // 見た目の回転は角速度の大きさに合わせる（向きは横回転・バックスピンの符号）
+    if (wMag > 0.01) b.vrot = (b.wy - b.wx * 0.35 >= 0 ? 1 : -1) * wMag;
     b.rot += (b.vrot + pkt.vortex * 2.5) * dt;
 
     // ----- お邪魔キャラ -----
@@ -469,6 +504,8 @@ export class TossSim {
             b.vy = 2.8;
             b.vz *= -0.35;
             b.vrot = 16;
+            b.wy = (b.x >= o.x ? 1 : -1) * 16;
+            b.wx = 6;
             this.emit('catSwat', b, 1);
           }
         }
@@ -555,17 +592,19 @@ export class TossSim {
       if (onTop && b.y <= top + b.radius && prevY >= top + b.radius - 0.03) {
         b.y = top + b.radius;
         if (Math.abs(b.vy) > 1.15) {
+          const jn = Math.abs(b.vy) * (1 + bounce * 0.78);
           b.vy = Math.abs(b.vy) * bounce * 0.78;
-          b.vx *= 0.62;
-          b.vz *= 0.62;
+          this.friction(b, 0, 1, 0, jn, TOSS.SPIN.MU.cushion * grip);
+          b.vx *= 0.78;
+          b.vz *= 0.78;
           b.bounces++;
           this.emit('bounceSoft', b, Math.min(1, Math.abs(b.vy) / 4));
         } else {
           b.vy = 0;
           b.onSurface = true;
+          this.rollOn(b, TOSS.SPIN.MU.cushion * grip, dt);
           b.vx *= Math.pow(0.06, dt * grip);
           b.vz *= Math.pow(0.06, dt * grip);
-          b.vrot *= Math.pow(0.05, dt);
           if (Math.hypot(b.vx, b.vz) < 0.32) {
             b.settleTimer += dt;
             if (b.settleTimer >= TOSS.PIN_SETTLE_SEC) {
@@ -584,14 +623,18 @@ export class TossSim {
       if (inBed && b.y <= top + b.radius && prevY >= top + b.radius - 0.03) {
         b.y = top + b.radius;
         if (Math.abs(b.vy) > 1.1) {
-          b.vy = Math.abs(b.vy) * (bounce * 0.85 + 0.14);
-          b.vx *= 0.68;
-          b.vz *= 0.68;
+          const e = bounce * 0.85 + 0.14;
+          const jn = Math.abs(b.vy) * (1 + e);
+          b.vy = Math.abs(b.vy) * e;
+          this.friction(b, 0, 1, 0, jn, TOSS.SPIN.MU.bed * grip);
+          b.vx *= 0.84;
+          b.vz *= 0.84;
           b.bounces++;
           this.emit('bounceSoft', b, Math.min(1, Math.abs(b.vy) / 4));
         } else {
           b.vy = 0;
           b.onSurface = true;
+          this.rollOn(b, TOSS.SPIN.MU.bed * grip, dt);
           b.vx *= Math.pow(0.08, dt * grip);
           b.vz *= Math.pow(0.08, dt * grip);
           if (Math.hypot(b.vx, b.vz) < 0.35) {
@@ -631,14 +674,18 @@ export class TossSim {
     if (b.y <= b.radius) {
       b.y = b.radius;
       if (Math.abs(b.vy) > 1.2) {
+        const jn = Math.abs(b.vy) * (1 + bounce);
         b.vy = Math.abs(b.vy) * bounce;
-        b.vx *= 0.74;
-        b.vz *= 0.74;
+        // 床との摩擦：すべりを止める向きの力積で、速度と回転が同時に変わる（バックスピンは手前へ戻る）
+        this.friction(b, 0, 1, 0, jn, TOSS.SPIN.MU.floor * grip);
+        b.vx *= 0.9;
+        b.vz *= 0.9;
         b.bounces++;
         this.emit('bounceFloor', b, Math.min(1, Math.abs(b.vy) / 4));
       } else {
         b.vy = 0;
         b.onSurface = true;
+        this.rollOn(b, TOSS.SPIN.MU.floor * grip, dt);
         b.vx *= Math.pow(0.05, dt * grip);
         b.vz *= Math.pow(0.05, dt * grip);
         if (Math.hypot(b.vx, b.vz) < 0.28) {
@@ -729,27 +776,28 @@ export class TossSim {
       b.x += nx * depth;
       b.y += ny * depth;
       b.z += nz * depth;
-      this.contact(b, nx, ny, nz, bounce, grip, dt);
+      this.contact(b, nx, ny, nz, bounce, grip * TOSS.SPIN.MU.solid, dt);
     }
 
     // 部屋の壁（左右・奥）：すり抜けずに跳ね返る
     if (b.y < ROOM.height) {
       if (b.x > ROOM.halfX - r) {
         b.x = ROOM.halfX - r;
-        this.contact(b, -1, 0, 0, bounce, grip, dt);
+        this.contact(b, -1, 0, 0, bounce, grip * TOSS.SPIN.MU.wall, dt);
       } else if (b.x < -ROOM.halfX + r) {
         b.x = -ROOM.halfX + r;
-        this.contact(b, 1, 0, 0, bounce, grip, dt);
+        this.contact(b, 1, 0, 0, bounce, grip * TOSS.SPIN.MU.wall, dt);
       }
       if (b.z > ROOM.backZ - r) {
         b.z = ROOM.backZ - r;
-        this.contact(b, 0, 0, -1, bounce, grip, dt);
+        this.contact(b, 0, 0, -1, bounce, grip * TOSS.SPIN.MU.wall, dt);
       }
     }
   }
 
   /** 面に当たったときの速度の変化（n は面から外向きの単位ベクトル） */
-  private contact(b: BallState, nx: number, ny: number, nz: number, bounce: number, grip: number, dt: number): void {
+  private contact(b: BallState, nx: number, ny: number, nz: number, bounce: number, mu: number, dt: number): void {
+    const grip = mu / TOSS.SPIN.MU.solid;
     const vn = b.vx * nx + b.vy * ny + b.vz * nz;
     if (vn >= 0) return;
     if (ny > 0.6 && -vn < 1.2) {
@@ -758,6 +806,7 @@ export class TossSim {
       b.vy -= vn * ny;
       b.vz -= vn * nz;
       b.onSurface = true;
+      this.rollOn(b, mu, dt, nx, ny, nz);
       const damp = Math.pow(0.05, dt * grip);
       b.vx *= damp;
       b.vz *= damp;
@@ -767,19 +816,68 @@ export class TossSim {
       }
       return;
     }
-    // 跳ね返り：法線成分は反発係数で反転、接線成分は少し摩擦で減る
-    const tx = b.vx - vn * nx;
-    const ty = b.vy - vn * ny;
-    const tz = b.vz - vn * nz;
-    const fr = 0.82;
-    b.vx = tx * fr - vn * bounce * nx;
-    b.vy = ty * fr - vn * bounce * ny;
-    b.vz = tz * fr - vn * bounce * nz;
+    // 跳ね返り：法線成分は反発係数で反転。接線は摩擦の力積（回転も変わる）＋紙がつぶれる分だけ少し減る
+    b.vx -= vn * (1 + bounce) * nx;
+    b.vy -= vn * (1 + bounce) * ny;
+    b.vz -= vn * (1 + bounce) * nz;
+    this.friction(b, nx, ny, nz, -vn * (1 + bounce), mu);
+    const vn2 = b.vx * nx + b.vy * ny + b.vz * nz;
+    const keep = 0.92;
+    b.vx = (b.vx - vn2 * nx) * keep + vn2 * nx;
+    b.vy = (b.vy - vn2 * ny) * keep + vn2 * ny;
+    b.vz = (b.vz - vn2 * nz) * keep + vn2 * nz;
     if (-vn > 0.8) {
       b.bounces++;
-      b.vrot = -b.vrot * 0.6;
       this.emit(ny > 0.6 ? 'bounceFloor' : 'bounceWall', b, Math.min(1, -vn / 5));
     }
+  }
+
+  /**
+   * 接触の摩擦（クーロン）。n は面から外向きの単位ベクトル、jn は法線方向の速度変化の大きさ。
+   * 接触点（中心から −r·n）のすべり速度を止める向きに力積 J を入れ、|J| ≤ μ·jn。
+   * 回転にも同じ力積がかかる：Δω = (r_c × J) / (k·r²)
+   */
+  private friction(b: BallState, nx: number, ny: number, nz: number, jn: number, mu: number): void {
+    const r = b.radius;
+    const k = TOSS.SPIN.INERTIA_K;
+    // 接触点 r_c = −r·n
+    const rcx = -r * nx;
+    const rcy = -r * ny;
+    const rcz = -r * nz;
+    // 接触点の速度 v + ω × r_c
+    let cx = b.vx + (b.wy * rcz - b.wz * rcy);
+    let cy = b.vy + (b.wz * rcx - b.wx * rcz);
+    let cz = b.vz + (b.wx * rcy - b.wy * rcx);
+    const cn = cx * nx + cy * ny + cz * nz;
+    cx -= cn * nx;
+    cy -= cn * ny;
+    cz -= cn * nz;
+    const slip = Math.hypot(cx, cy, cz);
+    if (slip < 1e-6 || mu <= 0 || jn <= 0) return;
+    // すべりがちょうど止まる力積（転がりになる）と、摩擦の上限の小さい方
+    const jMag = Math.min((slip * k) / (1 + k), mu * jn);
+    const jx = (-cx / slip) * jMag;
+    const jy = (-cy / slip) * jMag;
+    const jz = (-cz / slip) * jMag;
+    b.vx += jx;
+    b.vy += jy;
+    b.vz += jz;
+    const inv = 1 / (k * r * r);
+    b.wx += (rcy * jz - rcz * jy) * inv;
+    b.wy += (rcz * jx - rcx * jz) * inv;
+    b.wz += (rcx * jy - rcy * jx) * inv;
+  }
+
+  /**
+   * 面に乗って転がっている間：重さで押し付けられた分の摩擦（μ·g·dt）で、すべりを止めつつ回転と速度を合わせる。
+   * でこぼこの紙玉なので転がり抵抗で回転も弱まる。
+   */
+  private rollOn(b: BallState, mu: number, dt: number, nx = 0, ny = 1, nz = 0): void {
+    this.friction(b, nx, ny, nz, TOSS.GRAVITY * Math.max(0.2, ny) * dt, mu);
+    const k = Math.exp(-TOSS.SPIN.ROLL_DECAY * dt);
+    b.wx *= k;
+    b.wy *= k;
+    b.wz *= k;
   }
 
   private resolve(success: boolean, ball: BallState | null, badges: ScoreBadge[], bullseye: boolean): void {
@@ -825,6 +923,9 @@ export class TossSim {
       mix(b.vx);
       mix(b.vy);
       mix(b.vz);
+      mix(b.wx);
+      mix(b.wy);
+      mix(b.wz);
     }
     for (const o of this.obstacles) mix(o.x);
     return h >>> 0;
