@@ -67,6 +67,8 @@ export interface Loadout {
   /** 平たさ 0〜1（CrumpleShape.f）。省略時 0 */
   readonly flat?: number;
   readonly enchant: EnchantId | null;
+  /** 凪の札：この1投は風（扇風機を含む）が止まる */
+  readonly calm?: boolean;
 }
 
 /** 投げ入力（960×540 の論理ピクセルでのドラッグ量。画面の下向きが +dy） */
@@ -257,7 +259,7 @@ export class TossSim {
   // ---------------------------------------------------------------------------
   private updateWind(): void {
     const w = this.stage.wind;
-    this.windX = w.baseX + Math.sin(this.time * w.freq) * w.gustAmp;
+    this.windX = this.loadout.calm ? 0 : w.baseX + Math.sin(this.time * w.freq) * w.gustAmp;
   }
 
   /** 扇風機の風の当たり具合 0..1（本体の正面ほど強い） */

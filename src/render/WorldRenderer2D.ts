@@ -48,6 +48,8 @@ export function aimOffsetPx(aim: AimState, viewH: number): { x: number; y: numbe
   };
 }
 
+const SERIES_COLORS_GUIDE = '#7FDBFF';
+
 export class WorldRenderer2D {
   public readonly cam = new Camera();
   private backdrop: HTMLCanvasElement | null = null;
@@ -93,6 +95,56 @@ export class WorldRenderer2D {
         gravity
       });
     }
+  }
+
+  /** 成功の演出（着せ替え）。表示用の乱数のみ */
+  private cheeredSim: TossSim | null = null;
+  private cheer(vm: TossViewModel): void {
+    const sim = vm.sim;
+    if (sim.phase !== 'resolved' || !sim.outcome?.success || this.cheeredSim === sim) return;
+    this.cheeredSim = sim;
+    const b = sim.balls[0];
+    if (!b) return;
+    const c = vm.cheer;
+    const col = (i: number) => c.colors[i % c.colors.length];
+    switch (c.id) {
+      case 'confetti':
+        for (let i = 0; i < 5; i++) this.spawn(b.x, b.y + 0.4, b.z, col(i), 14, 1.3, 3.2, 1.2);
+        break;
+      case 'hanamaru':
+        // 花丸：紙くずの上に輪を描く
+        for (let ring = 0; ring < 2; ring++) {
+          for (let i = 0; i < 28; i++) {
+            const a = (i / 28) * Math.PI * 2;
+            const r = 0.9 + ring * 0.35;
+            this.pushParticle(b.x + Math.cos(a) * r, b.y + 1.4 + Math.sin(a) * r, b.z, Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0, 1.3, col(ring), 0);
+          }
+        }
+        break;
+      case 'fireworks':
+        for (let k = 0; k < 3; k++) {
+          const ox = (k - 1) * 1.6;
+          const oy = 2.4 + (k % 2) * 0.8;
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            this.pushParticle(b.x + ox, b.y + oy, b.z, Math.cos(a) * 2.2, Math.sin(a) * 2.2, 0, 1.1, col(k + i), 0.9);
+          }
+        }
+        break;
+      case 'stars':
+        for (let i = 0; i < 30; i++) {
+          const a = this.rnd() * Math.PI * 2;
+          this.pushParticle(b.x + Math.cos(a) * 0.5, b.y + 0.2, b.z + Math.sin(a) * 0.5, Math.cos(a) * 0.5, 1.6 + this.rnd() * 1.8, Math.sin(a) * 0.5, 1.4, col(i), -0.2);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private pushParticle(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: string, gravity: number): void {
+    if (this.particles.length >= PARTICLE_CAP) this.particles.shift();
+    this.particles.push({ x, y, z, vx, vy, vz, life, max: life, r: 0.07 + this.rnd() * 0.05, color, gravity });
   }
 
   public onEvents(events: ReadonlyArray<TossEvent>): void {
@@ -183,6 +235,8 @@ export class WorldRenderer2D {
     this.cam.shakeY = this.shake > 0 ? (this.rnd() - 0.5) * this.shake * 0.22 : 0;
     this.updateParticles(dt, vm.stage, vm.clock);
     this.updateTrails(sim);
+    this.cheer(vm);
+    this.trailSparks(vm);
 
     if (this.drawWorld) {
       this.drawBackdrop(ctx, w, h, dpr, vm.stage);
@@ -770,6 +824,22 @@ export class WorldRenderer2D {
     ctx.restore();
   }
 
+  /** きらきら・桜・ほうき星の軌跡は飛んでいる間に小さな粒も落とす */
+  private sparkTick = 0;
+  private trailSparks(vm: TossViewModel): void {
+    const look = vm.trail;
+    if (look.id !== 'sparkle' && look.id !== 'sakura' && look.id !== 'fire') return;
+    this.sparkTick++;
+    if (this.sparkTick % 3 !== 0) return;
+    for (const b of vm.sim.balls) {
+      if (b.status !== 'flying') continue;
+      const c = look.colors[this.sparkTick % look.colors.length];
+      if (look.id === 'sakura') this.pushParticle(b.x, b.y, b.z, (this.rnd() - 0.5) * 0.6, -0.2, (this.rnd() - 0.5) * 0.6, 1.2, c, 0.3);
+      else if (look.id === 'fire') this.pushParticle(b.x, b.y, b.z, (this.rnd() - 0.5) * 0.4, 0.3, -0.5, 0.5, c, -0.4);
+      else this.pushParticle(b.x, b.y, b.z, (this.rnd() - 0.5) * 0.8, (this.rnd() - 0.5) * 0.8, 0, 0.6, c, 0);
+    }
+  }
+
   private updateTrails(sim: TossSim): void {
     for (const b of sim.balls) {
       let tr = this.trails.get(b);
@@ -811,9 +881,32 @@ export class WorldRenderer2D {
       for (let i = 1; i < tr.length; i++) {
         ctx.beginPath();
         if (!this.line(ctx, [tr[i - 1].x, tr[i - 1].y, tr[i - 1].z], [tr[i].x, tr[i].y, tr[i].z])) continue;
-        ctx.strokeStyle = `rgba(244, 241, 234, ${(i / tr.length) * 0.36})`;
-        ctx.lineWidth = Math.max(1, (i / tr.length) * 3.5);
+        const k = i / tr.length;
+        const look = vm.trail;
+        if (look.id === 'chalk') {
+          ctx.strokeStyle = `rgba(244, 241, 234, ${k * 0.36})`;
+          ctx.lineWidth = Math.max(1, k * 3.5);
+        } else {
+          ctx.strokeStyle = look.colors[i % look.colors.length];
+          ctx.globalAlpha = k * (look.id === 'ink' ? 0.75 : 0.6);
+          ctx.lineWidth = Math.max(1, k * (look.id === 'ink' ? 7 : look.id === 'fire' ? 6 : 4.5));
+        }
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 軌道ガイド（道具）：今のねらいで投げたときの道すじを点で描く
+    if (b.status === 'ready' && aim.active && vm.guideArmed) {
+      const pts = vm.previewPath(aim.dx, aim.dy);
+      ctx.save();
+      ctx.fillStyle = SERIES_COLORS_GUIDE;
+      for (let i = 0; i < pts.length; i++) {
+        const q = this.cam.project(pts[i].x, pts[i].y, pts[i].z, this.p1);
+        if (!q) continue;
+        ctx.globalAlpha = 0.85 * (1 - i / (pts.length + 8));
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, Math.min(5, Math.max(1.6, 0.05 * q.scale)), 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }

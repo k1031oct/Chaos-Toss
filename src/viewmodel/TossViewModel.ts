@@ -20,12 +20,36 @@ import { STAGES, STAGE_COUNT, buildDailyStage, type StageDef } from '../data/Sta
 import { SeriesProfileStore } from '../store/SeriesProfileStore';
 import { CHAOS_TOSS_STORE_BRIDGE } from '../data/EditionConfig';
 import type { ActiveModal, UiActionPayload } from '../input/UiAction';
+import {
+  CHEERS,
+  ITEMS,
+  NO_UPGRADES,
+  TRAILS,
+  UPGRADE_MAX,
+  UPGRADE_TRACKS,
+  getCosmetic,
+  getItem,
+  hasUpgrades,
+  sanitizeLevels,
+  upgradeCost,
+  upgradedPaper,
+  type CosmeticDef,
+  type CosmeticKind,
+  type ItemId,
+  type ShopTab,
+  type UpgradeLevels,
+  type UpgradeTrack
+} from '../data/PointShop';
 
 export type PlayMode = 'SANDBOX' | 'STAGE' | 'DAILY' | 'REPLAY';
 
 export interface TossCustomSave {
   readonly crumpleLevel: number;
   readonly bestByStage: Readonly<Record<string, number>>;
+  /** 紙ごとの強化段階 [重り, 丸め, 止まり] */
+  readonly paperLv: Readonly<Record<string, UpgradeLevels>>;
+  /** お助け道具の持ち数 */
+  readonly items: Readonly<Record<string, number>>;
 }
 
 export interface CustomImage {
@@ -50,9 +74,9 @@ export class TossViewModel {
     gameId: 'chaos-toss',
     initialPoints: 0,
     maxStages: STAGE_COUNT,
-    defaultUnlockedIds: ['paper:tissue', 'animal:plain'],
     defaultEquippedMap: { paper: 'tissue', animal: 'plain' },
-    defaultCustom: { crumpleLevel: 1, bestByStage: {} }
+    defaultUnlockedIds: ['paper:tissue', 'animal:plain', 'trail:chalk', 'cheer:basic'],
+    defaultCustom: { crumpleLevel: 1, bestByStage: {}, paperLv: {}, items: {} }
   });
   public readonly replay = new TossReplay();
   public readonly bridge = CHAOS_TOSS_STORE_BRIDGE;
@@ -73,6 +97,14 @@ export class TossViewModel {
   public toast: { text: string; at: number } | null = null;
   /** ショップの紙の何ページ目か */
   public shopPage = 0;
+  /** ショップのタブ（紙／強化／道具／見た目） */
+  public shopTab: ShopTab = 'paper';
+  /** 次の1投に凪の札を使う */
+  public calmArmed = false;
+  /** 次の1投に軌道ガイドを使う */
+  public guideArmed = false;
+  /** このステージで「もう1投」を使った回数 */
+  public bonusThrows = 0;
   /** 画面全体の時計（秒・演出用） */
   public clock = 0;
   /** このフレームの物理イベント（描画・音用） */
@@ -108,7 +140,7 @@ export class TossViewModel {
   /** 最後に紙を押した時刻（演出用） */
   public lastSqueezeAt = -99;
 
-  public owns(kind: 'paper' | 'animal', id: string): boolean {
+  public owns(kind: 'paper' | 'animal' | CosmeticKind, id: string): boolean {
     return this.profile.getState().unlockedIds.includes(`${kind}:${id}`);
   }
 
@@ -116,9 +148,27 @@ export class TossViewModel {
     return this.bridge.isShopItemAvailable(kind, id);
   }
 
+  /** 紙の強化段階 */
+  public paperLevels(id: string = this.paperId): UpgradeLevels {
+    return sanitizeLevels(this.profile.getState().custom.paperLv?.[id] ?? NO_UPGRADES);
+  }
+
+  public itemCount(id: ItemId): number {
+    return Math.max(0, Math.floor(this.profile.getState().custom.items?.[id] ?? 0));
+  }
+
+  public get trail(): CosmeticDef {
+    return getCosmetic('trail', this.profile.getState().equippedMap.trail);
+  }
+
+  public get cheer(): CosmeticDef {
+    return getCosmetic('cheer', this.profile.getState().equippedMap.cheer);
+  }
+
   public currentLoadout(): Loadout {
     return {
-      paper: getPaper(this.paperId),
+      paper: upgradedPaper(getPaper(this.paperId), this.paperLevels()),
+      calm: this.calmArmed,
       animal: getAnimal(this.animalId),
       crumple: this.shape.t,
       lop: this.shape.l,
@@ -136,8 +186,13 @@ export class TossViewModel {
     if (this.sim.phase === 'ready') this.sim = this.makeSim();
   }
 
+  /** このステージで投げられる回数（3投＋もう1投） */
+  public get maxThrows(): number {
+    return TOSS.THROWS_PER_STAGE + this.bonusThrows;
+  }
+
   public get throwsLeft(): number {
-    return this.mode === 'SANDBOX' ? Infinity : TOSS.THROWS_PER_STAGE - this.throwsUsed;
+    return this.mode === 'SANDBOX' ? Infinity : this.maxThrows - this.throwsUsed;
   }
 
   public get canAim(): boolean {
@@ -180,6 +235,7 @@ export class TossViewModel {
     this.dailySeed = dailySeed;
     this.stageFrame = 0;
     this.throwsUsed = 0;
+    this.bonusThrows = 0;
     this.result = null;
     this.resolveWait = -1;
     this.lastOutcome = null;
@@ -224,15 +280,23 @@ export class TossViewModel {
     this.sim = this.makeSim(lo);
     const ok = this.sim.throwBall({ dx, dy });
     if (ok) {
+      const lv = this.paperLevels();
       this.replay.record({
         p: lo.paper.id,
         a: lo.animal.id,
         s: packShape(this.shape),
         e: lo.enchant,
+        ...(hasUpgrades(lv) ? { u: lv } : {}),
+        ...(lo.calm ? { w: 1 as const } : {}),
         x: dx,
         y: dy,
         f: this.stageFrame
       });
+      // 道具は投げた時点で使い切る
+      if (this.calmArmed) this.consumeItem('calm');
+      if (this.guideArmed) this.consumeItem('guide');
+      this.calmArmed = false;
+      this.guideArmed = false;
     }
     return ok;
   }
@@ -263,7 +327,8 @@ export class TossViewModel {
         const sh = unpackShape(t.s) ?? shapeFromLegacyLevel(t.c ?? 1);
         this.shape = sh;
         const lo: Loadout = {
-          paper: getPaper(t.p),
+          paper: upgradedPaper(getPaper(t.p), sanitizeLevels(t.u)),
+          calm: t.w === 1,
           animal: getAnimal(t.a),
           crumple: sh.t,
           lop: sh.l,
@@ -300,7 +365,8 @@ export class TossViewModel {
       this.sim = this.makeSim();
       return;
     }
-    if (out.success || this.throwsUsed >= TOSS.THROWS_PER_STAGE || (this.mode === 'REPLAY' && this.replayQueue.length === 0)) {
+    const outOfThrows = this.mode === 'REPLAY' ? this.replayQueue.length === 0 : this.throwsUsed >= this.maxThrows;
+    if (out.success || outOfThrows) {
       this.finishStage(out);
       return;
     }
@@ -427,6 +493,137 @@ export class TossViewModel {
     this.modal = 'UPGRADE';
   }
 
+  // ---------------------------------------------------------------------------
+  // ポイントの使い道：強化・道具・着せ替え
+  // ---------------------------------------------------------------------------
+  private spend(cost: number): boolean {
+    if (this.profile.getState().points < cost) {
+      this.showToast('PT ✕');
+      return false;
+    }
+    return true;
+  }
+
+  /** 今の紙の強化を 1段階上げる */
+  public buyUpgrade(track: UpgradeTrack): 'BOUGHT' | 'MAX' | 'NOT_OWNED' | 'NO_POINTS' {
+    const id = this.paperId;
+    if (!this.owns('paper', id)) return 'NOT_OWNED';
+    const def = UPGRADE_TRACKS.find((t) => t.id === track);
+    if (!def) return 'MAX';
+    const lv = this.paperLevels(id);
+    if (lv[def.index] >= UPGRADE_MAX) return 'MAX';
+    const cost = upgradeCost(getPaper(id), lv[def.index]);
+    if (!this.spend(cost)) return 'NO_POINTS';
+    const next = [...lv] as [number, number, number];
+    next[def.index]++;
+    this.profile.update((p) => ({
+      ...p,
+      points: p.points - cost,
+      custom: { ...p.custom, paperLv: { ...(p.custom.paperLv ?? {}), [id]: next } }
+    }));
+    this.refreshReadySim();
+    return 'BOUGHT';
+  }
+
+  public buyItem(id: ItemId): 'BOUGHT' | 'FULL' | 'NO_POINTS' {
+    const def = getItem(id);
+    if (this.itemCount(id) >= def.max) return 'FULL';
+    if (!this.spend(def.cost)) return 'NO_POINTS';
+    this.profile.update((p) => ({
+      ...p,
+      points: p.points - def.cost,
+      custom: { ...p.custom, items: { ...(p.custom.items ?? {}), [id]: (p.custom.items?.[id] ?? 0) + 1 } }
+    }));
+    return 'BOUGHT';
+  }
+
+  private consumeItem(id: ItemId): void {
+    this.profile.update((p) => ({
+      ...p,
+      custom: { ...p.custom, items: { ...(p.custom.items ?? {}), [id]: Math.max(0, (p.custom.items?.[id] ?? 0) - 1) } }
+    }));
+  }
+
+  /** 凪の札・軌道ガイドを次の1投に使う／やめる（投げるまで減らない） */
+  public toggleItem(id: 'calm' | 'guide'): void {
+    if (!this.canAim) return;
+    if (id === 'calm') {
+      this.calmArmed = !this.calmArmed && this.itemCount('calm') > 0;
+      this.refreshReadySim();
+    } else {
+      this.guideArmed = !this.guideArmed && this.itemCount('guide') > 0;
+    }
+  }
+
+  /** 失敗で終わったステージを「もう1投」で続ける */
+  public get canUseExtraThrow(): boolean {
+    return (
+      (this.mode === 'STAGE' || this.mode === 'DAILY') &&
+      !!this.result &&
+      !this.result.outcome.success &&
+      this.itemCount('extra') > 0
+    );
+  }
+
+  public useExtraThrow(): boolean {
+    if (!this.canUseExtraThrow) return false;
+    this.consumeItem('extra');
+    this.bonusThrows++;
+    this.result = null;
+    this.shape = FLAT_SHEET;
+    this.sim = this.makeSim();
+    return true;
+  }
+
+  /** 着せ替えを買う（持っていれば着ける） */
+  public buyCosmetic(kind: CosmeticKind, id: string): 'BOUGHT' | 'EQUIPPED' | 'LOCKED_EDITION' | 'NO_POINTS' {
+    const def = (kind === 'trail' ? TRAILS : CHEERS).find((c) => c.id === id);
+    if (!def) return 'EQUIPPED';
+    if (!this.isCosmeticAvailable(def)) {
+      this.openUpgrade('LOOK');
+      return 'LOCKED_EDITION';
+    }
+    if (this.owns(kind, id)) {
+      this.profile.update((p) => ({ ...p, equippedMap: { ...p.equippedMap, [kind]: id } }));
+      return 'EQUIPPED';
+    }
+    if (!this.spend(def.cost)) return 'NO_POINTS';
+    this.profile.update((p) => ({
+      ...p,
+      points: p.points - def.cost,
+      unlockedIds: [...p.unlockedIds, `${kind}:${id}`],
+      equippedMap: { ...p.equippedMap, [kind]: id }
+    }));
+    return 'BOUGHT';
+  }
+
+  public isCosmeticAvailable(def: CosmeticDef): boolean {
+    return def.inWebTrial || !this.bridge.IS_WEB_DEMO;
+  }
+
+  /** 軌道ガイド：今のねらいで投げたらどう飛ぶか（同じ物理をその場で先に回す） */
+  private guideCache: { key: string; pts: Array<{ x: number; y: number; z: number }> } | null = null;
+  public previewPath(dx: number, dy: number): ReadonlyArray<{ x: number; y: number; z: number }> {
+    if (!this.guideArmed || !this.canAim) return [];
+    const key = `${Math.round(dx)},${Math.round(dy)},${this.stageFrame >> 2},${this.shape.t},${this.shape.l},${this.shape.f},${this.paperId}`;
+    if (this.guideCache?.key === key) return this.guideCache.pts;
+    const sim = this.makeSim(this.currentLoadout());
+    const pts: Array<{ x: number; y: number; z: number }> = [];
+    if (sim.throwBall({ dx, dy })) {
+      for (let i = 0; i < 60 * 4 && sim.phase === 'flying'; i++) {
+        sim.step();
+        const b = sim.balls[0];
+        if (i % 3 === 0 && b) pts.push({ x: b.x, y: b.y, z: b.z });
+      }
+    }
+    this.guideCache = { key, pts };
+    return pts;
+  }
+
+  public get itemsList() {
+    return ITEMS;
+  }
+
   public showToast(text: string): void {
     this.toast = { text, at: this.clock };
   }
@@ -484,6 +681,27 @@ export class TossViewModel {
       }
       case 'SHOP_PAGE':
         this.shopPage = Math.max(0, this.shopPage + a.delta);
+        break;
+      case 'SHOP_TAB':
+        this.shopTab = a.tab;
+        this.shopPage = 0;
+        break;
+      case 'BUY_UPGRADE':
+        this.buyUpgrade(a.track);
+        break;
+      case 'BUY_ITEM': {
+        const r = this.buyItem(a.itemId);
+        if (r === 'FULL') this.showToast('MAX');
+        break;
+      }
+      case 'TOGGLE_ITEM':
+        this.toggleItem(a.itemId);
+        break;
+      case 'USE_EXTRA_THROW':
+        this.useExtraThrow();
+        break;
+      case 'BUY_COSMETIC':
+        this.buyCosmetic(a.kind, a.id);
         break;
       case 'NEW_SHEET':
         this.newSheet();
