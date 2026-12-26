@@ -33,8 +33,8 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     sideColor: '#2C3F37',
     crowd: 1,
     props: [
-      { kind: 'box', x: 0, z: 14.4, w: 3.4, d: 2.0, h: 2.4, color: '#8A4B3A' },
-      { kind: 'box', x: 0.9, z: 14.4, w: 0.7, d: 0.7, h: 6.0, y: 2.4, color: '#6F3B2E' }
+      { kind: 'box', x: 0, z: 14.4, w: 3.4, d: 2.0, h: 2.4, color: '#8A4B3A', mat: 'brick' },
+      { kind: 'box', x: 0.9, z: 14.4, w: 0.7, d: 0.7, h: 6.0, y: 2.4, color: '#6F3B2E', mat: 'brick' }
     ]
   },
   infirmary: {
@@ -47,7 +47,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     sideColor: '#2C3F37',
     crowd: 1,
     props: [
-      { kind: 'box', x: -5.4, z: 13, w: 3.2, d: 1.8, h: 0.95, color: '#E8ECE6' },
+      { kind: 'box', x: -5.4, z: 13, w: 3.2, d: 1.8, h: 0.95, color: '#E8ECE6', mat: 'bed' },
       { kind: 'pillar', x: -3.2, z: 12, r: 0.07, h: 3.6, color: '#B8C4BE' }
     ]
   },
@@ -61,8 +61,8 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     sideColor: '#2C3F37',
     crowd: 2,
     props: [
-      { kind: 'box', x: 0, z: 14, w: 16, d: 1.4, h: 0.9, color: '#C9C2B2' },
-      { kind: 'box', x: -4, z: 15.7, w: 1.6, d: 0.2, h: 1.6, y: 3.4, color: '#6B7A74' }
+      { kind: 'box', x: 0, z: 14, w: 16, d: 1.4, h: 0.9, color: '#C9C2B2', mat: 'counter' },
+      { kind: 'box', x: -4, z: 15.7, w: 1.6, d: 0.2, h: 1.6, y: 3.4, color: '#6B7A74', mat: 'cabinet' }
     ]
   },
   canal: {
@@ -75,8 +75,8 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     sideColor: '#52604F',
     crowd: 1,
     props: [
-      { kind: 'box', x: 0, z: 12.2, w: 18, d: 0.3, h: 1.0, color: '#7A8580' },
-      { kind: 'box', x: 0, z: 15.4, w: 18, d: 0.4, h: 7.0, color: '#D8D2C0' }
+      { kind: 'box', x: 0, z: 12.2, w: 18, d: 0.3, h: 1.0, color: '#7A8580', mat: 'concrete' },
+      { kind: 'box', x: 0, z: 15.4, w: 18, d: 0.4, h: 7.0, color: '#D8D2C0', mat: 'building' }
     ]
   },
   tripRoom: {
@@ -110,7 +110,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     upperColor: '#2A3A33',
     sideColor: '#3A3428',
     crowd: 1,
-    props: [{ kind: 'box', x: 0, z: 15.3, w: 18, d: 0.8, h: 3.4, color: '#6B4A2E' }]
+    props: [{ kind: 'box', x: 0, z: 15.3, w: 18, d: 0.8, h: 3.4, color: '#6B4A2E', mat: 'shelf' }]
   },
   gym: {
     time: 'noon',
@@ -122,8 +122,8 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     sideColor: '#B8AE96',
     crowd: 2,
     props: [
-      { kind: 'box', x: 0, z: 15.4, w: 6.0, d: 1.0, h: 1.2, color: '#9A7A50' },
-      { kind: 'box', x: 0, z: 15.4, w: 6.0, d: 0.2, h: 0.5, y: 1.2, color: '#C85A3A' }
+      { kind: 'box', x: 0, z: 15.4, w: 6.0, d: 1.0, h: 1.2, color: '#9A7A50', mat: 'stage' },
+      { kind: 'box', x: 0, z: 15.4, w: 6.0, d: 0.2, h: 0.5, y: 1.2, color: '#C85A3A', mat: 'curtain' }
     ]
   },
   science: {
@@ -135,7 +135,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     upperColor: '#2A3A33',
     sideColor: '#2C3F37',
     crowd: 1,
-    props: [{ kind: 'box', x: 6.4, z: 14.8, w: 2.4, d: 1.0, h: 2.6, color: '#7A8A84' }]
+    props: [{ kind: 'box', x: 6.4, z: 14.8, w: 2.4, d: 1.0, h: 2.6, color: '#7A8A84', mat: 'cabinet' }]
   },
   music: {
     time: 'sunset',
@@ -146,7 +146,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     upperColor: '#2A3A33',
     sideColor: '#4A3A30',
     crowd: 2,
-    props: [{ kind: 'box', x: 6.0, z: 14.6, w: 2.6, d: 1.2, h: 1.1, color: '#2E2A26' }]
+    props: [{ kind: 'box', x: 6.0, z: 14.6, w: 2.6, d: 1.2, h: 1.1, color: '#2E2A26', mat: 'lacquer' }]
   },
   rooftop: {
     time: 'sunset',
@@ -157,7 +157,7 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     upperColor: '#F0B07A',
     sideColor: '#6A7A80',
     crowd: 1,
-    props: [{ kind: 'box', x: -6.2, z: 14.8, w: 2.4, d: 2.0, h: 2.2, color: '#B8C4BE' }]
+    props: [{ kind: 'box', x: -6.2, z: 14.8, w: 2.4, d: 2.0, h: 2.2, color: '#B8C4BE', mat: 'concrete' }]
   },
   artRoom: {
     time: 'afternoon',
@@ -168,6 +168,6 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDef>> = {
     upperColor: '#2A3A33',
     sideColor: '#4A4034',
     crowd: 1,
-    props: [{ kind: 'box', x: 5.8, z: 14.6, w: 3.0, d: 1.2, h: 0.9, color: '#C9C2B2' }]
+    props: [{ kind: 'box', x: 5.8, z: 14.6, w: 3.0, d: 1.2, h: 0.9, color: '#C9C2B2', mat: 'counter' }]
   }
 };

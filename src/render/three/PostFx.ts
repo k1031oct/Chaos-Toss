@@ -98,7 +98,7 @@ export class PostFx {
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));
     if (enableBloom) {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(1280, 760), 0.32, 0.5, 0.94);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1280, 760), 0.3, 0.45, 1.25);
       this.composer.addPass(this.bloom);
     } else {
       this.bloom = null;
@@ -111,6 +111,14 @@ export class PostFx {
   public setSize(w: number, h: number, pixelRatio: number): void {
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(w, h);
+    // 画素の粗い画面だけ、輪郭のギザギザを 4 倍サンプリングで消す（高精細画面では不要）
+    const samples = pixelRatio < 1.5 ? 4 : 0;
+    // 3D の世界を描く側のバッファだけで足りる（後処理の全画面パスには要らない）
+    const t = this.composer.renderTarget2;
+    if (t.samples !== samples) {
+      t.samples = samples;
+      t.dispose();
+    }
     this.grade.uniforms.uResolution.value.set(w * pixelRatio, h * pixelRatio);
     this.bloom?.setSize(w * pixelRatio, h * pixelRatio);
   }
@@ -125,7 +133,7 @@ export class PostFx {
     u.uGrain.value = 0.02;
     if (this.bloom) {
       this.bloom.enabled = !this.bloomOff;
-      this.bloom.strength = 0.3 + p.aberration * 0.25;
+      this.bloom.strength = 0.26 + p.aberration * 0.25;
     }
     this.composer.render();
   }
