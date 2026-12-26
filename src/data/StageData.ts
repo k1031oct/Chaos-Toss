@@ -50,11 +50,34 @@ export type ObstacleDef =
  *  pillar … 円柱（給水塔・柱・人体模型の台など）
  *  board  … 立て看板・イーゼル・ついたて（薄い板）
  */
-export type PropDef =
+export type PropMat =
+  | 'brick'
+  | 'bed'
+  | 'counter'
+  | 'lab'
+  | 'shelf'
+  | 'bookStack'
+  | 'vault'
+  | 'curtain'
+  | 'stage'
+  | 'lacquer'
+  | 'cabinet'
+  | 'building'
+  | 'concrete'
+  | 'glass'
+  | 'tank'
+  | 'plaster'
+  | 'canvas';
+
+export type PropDef = (
   | { readonly kind: 'box'; readonly x: number; readonly z: number; readonly w: number; readonly d: number; readonly h: number; readonly y?: number; readonly color: string }
   | { readonly kind: 'desk'; readonly x: number; readonly z: number; readonly w?: number; readonly d?: number; readonly h?: number; readonly color?: string }
   | { readonly kind: 'pillar'; readonly x: number; readonly z: number; readonly r: number; readonly h: number; readonly y?: number; readonly color: string }
-  | { readonly kind: 'board'; readonly x: number; readonly z: number; readonly w: number; readonly h: number; readonly y?: number; readonly color: string };
+  | { readonly kind: 'board'; readonly x: number; readonly z: number; readonly w: number; readonly h: number; readonly y?: number; readonly color: string }
+) & {
+  /** 3D 版で使う見た目（レンガ・本棚・ピアノなど）。省略すると木製。当たり判定には影響しない */
+  readonly mat?: PropMat;
+};
 
 export type ThemeId =
   | 'incinerator'
@@ -235,8 +258,8 @@ export const STAGES: ReadonlyArray<StageDef> = [
     theme: 'library',
     props: [
       { kind: 'box', x: 0.6, z: 6.4, w: 3.0, d: 1.2, h: 0.8, color: '#7A5A3A' },
-      { kind: 'box', x: -5.6, z: 10, w: 1.0, d: 4.0, h: 3.0, color: '#6B4A2E' },
-      { kind: 'box', x: 5.6, z: 10, w: 1.0, d: 4.0, h: 3.0, color: '#6B4A2E' }
+      { kind: 'box', x: -5.6, z: 10, w: 1.0, d: 4.0, h: 3.0, color: '#6B4A2E', mat: 'shelf' },
+      { kind: 'box', x: 5.6, z: 10, w: 1.0, d: 4.0, h: 3.0, color: '#6B4A2E', mat: 'shelf' }
     ]
   },
   {
@@ -250,8 +273,8 @@ export const STAGES: ReadonlyArray<StageDef> = [
     obstacles: [],
     theme: 'library',
     props: [
-      { kind: 'box', x: -2.1, z: 10.2, w: 0.6, d: 4.4, h: 2.6, color: '#6B4A2E' },
-      { kind: 'box', x: 2.1, z: 10.2, w: 0.6, d: 4.4, h: 2.6, color: '#6B4A2E' }
+      { kind: 'box', x: -2.1, z: 10.2, w: 0.6, d: 4.4, h: 2.6, color: '#6B4A2E', mat: 'shelf' },
+      { kind: 'box', x: 2.1, z: 10.2, w: 0.6, d: 4.4, h: 2.6, color: '#6B4A2E', mat: 'shelf' }
     ]
   },
   {
@@ -265,8 +288,8 @@ export const STAGES: ReadonlyArray<StageDef> = [
     obstacles: [{ kind: 'ufo', x: 0, y: 4.4, z: 7.2, vx: 2.0, rangeX: 3.5, beamR: 1.05 }],
     theme: 'library',
     props: [
-      { kind: 'box', x: 0.3, z: 7.0, w: 1.0, d: 0.9, h: 1.3, color: '#C85A3A' },
-      { kind: 'box', x: -1.6, z: 7.4, w: 0.9, d: 0.8, h: 0.8, color: '#4C8CC8' }
+      { kind: 'box', x: 0.3, z: 7.0, w: 1.0, d: 0.9, h: 1.3, color: '#C85A3A', mat: 'bookStack' },
+      { kind: 'box', x: -1.6, z: 7.4, w: 0.9, d: 0.8, h: 0.8, color: '#4C8CC8', mat: 'bookStack' }
     ]
   },
 
@@ -281,7 +304,7 @@ export const STAGES: ReadonlyArray<StageDef> = [
     wind: { baseX: 1.5, gustAmp: 1.0, freq: 0.7, fanSide: -1 },
     obstacles: [],
     theme: 'gym',
-    props: [{ kind: 'box', x: 0.0, z: 7.6, w: 1.4, d: 1.0, h: 1.3, color: '#C9A46A' }]
+    props: [{ kind: 'box', x: 0.0, z: 7.6, w: 1.4, d: 1.0, h: 1.3, color: '#C9A46A', mat: 'vault' }]
   },
   {
     id: 13,
@@ -319,9 +342,9 @@ export const STAGES: ReadonlyArray<StageDef> = [
     obstacles: [],
     theme: 'science',
     props: [
-      { kind: 'box', x: -4.2, z: 9.0, w: 2.6, d: 1.6, h: 0.9, color: '#3A4A44' },
-      { kind: 'box', x: 4.2, z: 9.0, w: 2.6, d: 1.6, h: 0.9, color: '#3A4A44' },
-      { kind: 'box', x: 0.0, z: 12.4, w: 5.0, d: 1.4, h: 0.9, color: '#3A4A44' }
+      { kind: 'box', x: -4.2, z: 9.0, w: 2.6, d: 1.6, h: 0.9, color: '#3A4A44', mat: 'lab' },
+      { kind: 'box', x: 4.2, z: 9.0, w: 2.6, d: 1.6, h: 0.9, color: '#3A4A44', mat: 'lab' },
+      { kind: 'box', x: 0.0, z: 12.4, w: 5.0, d: 1.4, h: 0.9, color: '#3A4A44', mat: 'lab' }
     ]
   },
   {
@@ -335,8 +358,8 @@ export const STAGES: ReadonlyArray<StageDef> = [
     obstacles: [{ kind: 'cat', x: -2.2, y: 0.1, z: 7.0, r: 1.0 }],
     theme: 'science',
     props: [
-      { kind: 'pillar', x: -0.4, z: 7.6, r: 0.22, h: 1.2, color: '#BFE6F2' },
-      { kind: 'pillar', x: 0.4, z: 7.6, r: 0.22, h: 1.0, color: '#BFE6F2' }
+      { kind: 'pillar', x: -0.4, z: 7.6, r: 0.22, h: 1.2, color: '#BFE6F2', mat: 'glass' },
+      { kind: 'pillar', x: 0.4, z: 7.6, r: 0.22, h: 1.0, color: '#BFE6F2', mat: 'glass' }
     ]
   },
   {
@@ -349,7 +372,7 @@ export const STAGES: ReadonlyArray<StageDef> = [
     wind: { baseX: 2.2, gustAmp: 1.3, freq: 0.9, fanSide: -1 },
     obstacles: [{ kind: 'ufo', x: 1.5, y: 4.4, z: 7.4, vx: -2.2, rangeX: 3.6, beamR: 1.1 }],
     theme: 'science',
-    props: [{ kind: 'pillar', x: -0.8, z: 8.0, r: 0.32, h: 2.6, color: '#EDE6D6' }]
+    props: [{ kind: 'pillar', x: -0.8, z: 8.0, r: 0.32, h: 2.6, color: '#EDE6D6', mat: 'plaster' }]
   },
 
   // ---------------------------------------------------------------- 19〜20 音楽室
@@ -363,7 +386,7 @@ export const STAGES: ReadonlyArray<StageDef> = [
     wind: { baseX: -2.0, gustAmp: 1.1, freq: 0.7, fanSide: 1 },
     obstacles: [{ kind: 'cat', x: -0.6, y: 1.35, z: 9.4, r: 0.95 }],
     theme: 'music',
-    props: [{ kind: 'box', x: -1.5, z: 9.6, w: 3.0, d: 1.6, h: 1.3, color: '#1E1E22' }]
+    props: [{ kind: 'box', x: -1.5, z: 9.6, w: 3.0, d: 1.6, h: 1.3, color: '#1E1E22', mat: 'lacquer' }]
   },
   {
     id: 19,
@@ -389,7 +412,7 @@ export const STAGES: ReadonlyArray<StageDef> = [
     wind: { baseX: 4.0, gustAmp: 2.2, freq: 1.1, fanSide: -1 },
     obstacles: [],
     theme: 'rooftop',
-    props: [{ kind: 'pillar', x: 4.6, z: 12.0, r: 1.0, h: 2.4, color: '#B8C4BE' }]
+    props: [{ kind: 'pillar', x: 4.6, z: 12.0, r: 1.0, h: 2.4, color: '#B8C4BE', mat: 'tank' }]
   },
   {
     id: 21,
@@ -419,7 +442,7 @@ export const STAGES: ReadonlyArray<StageDef> = [
       { kind: 'ufo', x: 2.0, y: 4.6, z: 8.4, vx: -2.0, rangeX: 3.4, beamR: 1.0 }
     ],
     theme: 'rooftop',
-    props: [{ kind: 'pillar', x: -2.4, z: 9.2, r: 0.9, h: 2.6, color: '#B8C4BE' }]
+    props: [{ kind: 'pillar', x: -2.4, z: 9.2, r: 0.9, h: 2.6, color: '#B8C4BE', mat: 'tank' }]
   },
 
   // ---------------------------------------------------------------- 24〜25 美術室
@@ -437,8 +460,8 @@ export const STAGES: ReadonlyArray<StageDef> = [
     ],
     theme: 'artRoom',
     props: [
-      { kind: 'board', x: 1.4, z: 7.2, w: 1.2, h: 1.8, color: '#D8C8A8' },
-      { kind: 'board', x: -3.6, z: 7.6, w: 1.2, h: 1.8, color: '#D8C8A8' }
+      { kind: 'board', x: 1.4, z: 7.2, w: 1.2, h: 1.8, color: '#D8C8A8', mat: 'canvas' },
+      { kind: 'board', x: -3.6, z: 7.6, w: 1.2, h: 1.8, color: '#D8C8A8', mat: 'canvas' }
     ]
   },
   {
@@ -456,9 +479,9 @@ export const STAGES: ReadonlyArray<StageDef> = [
     ],
     theme: 'artRoom',
     props: [
-      { kind: 'board', x: -1.5, z: 8.6, w: 1.2, h: 1.7, color: '#D8C8A8' },
-      { kind: 'board', x: 1.5, z: 8.6, w: 1.2, h: 1.7, color: '#D8C8A8' },
-      { kind: 'pillar', x: 0.0, z: 9.9, r: 0.3, h: 1.3, color: '#EDE6D6' }
+      { kind: 'board', x: -1.5, z: 8.6, w: 1.2, h: 1.7, color: '#D8C8A8', mat: 'canvas' },
+      { kind: 'board', x: 1.5, z: 8.6, w: 1.2, h: 1.7, color: '#D8C8A8', mat: 'canvas' },
+      { kind: 'pillar', x: 0.0, z: 9.9, r: 0.3, h: 1.3, color: '#EDE6D6', mat: 'plaster' }
     ]
   }
 ];

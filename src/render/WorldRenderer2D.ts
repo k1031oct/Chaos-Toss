@@ -4,7 +4,7 @@
  */
 import { Camera, type Projected } from './Camera';
 import { cardboardSprite, SPRITE_PAD, artSize, type CardboardArtKind } from './CardboardArt';
-import { bakeChalkboardBackdrop } from './fx/TextureKit';
+import { bakeChalkboardBackdrop, createOffscreen } from './fx/TextureKit';
 import type { TossViewModel } from '../viewmodel/TossViewModel';
 import type { BallState, TossEvent, TossSim } from '../core/TossPhysics';
 import { getPaper, getAnimal } from '../data/PaperCatalog';
@@ -198,9 +198,9 @@ export class WorldRenderer2D {
   }
 
   private updateParticles(dt: number, stage: StageDef, t: number): void {
-    // 炎・油の泡の常時パーティクル
+    // 炎・油の泡の常時パーティクル（3D 版は火の粉と泡を 3D 側で描く）
     const tgt = stage.target;
-    if (this.rnd() < dt * 16) {
+    if (this.drawWorld && this.rnd() < dt * 16) {
       if (tgt.kind === 'flame') {
         const a = this.rnd() * Math.PI * 2;
         const rr = this.rnd() * tgt.r * 0.7;
@@ -1029,18 +1029,93 @@ export class WorldRenderer2D {
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D): void {
+    const soft = !this.drawWorld;
     for (const pt of this.particles) {
       const p = this.cam.project(pt.x, pt.y, pt.z, this.p0);
       if (!p) continue;
-      const r = Math.max(1.5, pt.r * p.scale * Math.max(0, pt.life / pt.max));
+      const life = Math.max(0, pt.life / pt.max);
+      if (soft) {
+        this.drawSoftParticle(ctx, pt, p, life);
+        continue;
+      }
+      const r = Math.max(1.5, pt.r * p.scale * life);
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fillStyle = pt.color;
-      ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.max));
+      ctx.globalAlpha = Math.min(1, life);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
+
+  /** 3D 版：煙はふくらんで薄れ、火の粉は光り、水や油は粒の形に見えるように描く */
+  private drawSoftParticle(ctx: CanvasRenderingContext2D, pt: Particle, p: Projected, life: number): void {
+    const look = PARTICLE_LOOK[pt.color] ?? 'plain';
+    let r = pt.r * p.scale;
+    ctx.globalCompositeOperation = look === 'glow' ? 'lighter' : 'source-over';
+    if (look === 'smoke') {
+      r *= 2.4 + (1 - life) * 5;
+      ctx.globalAlpha = life * 0.4;
+    } else if (look === 'glow') {
+      r *= 1.7 * (0.4 + life * 0.6);
+      ctx.globalAlpha = life;
+    } else if (look === 'drop') {
+      r *= 0.85;
+      ctx.globalAlpha = Math.min(1, life * 1.4) * 0.9;
+    } else {
+      r *= 0.4 + life * 0.7;
+      ctx.globalAlpha = Math.min(1, life * 1.3);
+    }
+    r = Math.max(1.5, r);
+    ctx.drawImage(particleSprite(pt.color, look), p.x - r, p.y - r, r * 2, r * 2);
+  }
+}
+
+type ParticleLook = 'plain' | 'glow' | 'smoke' | 'drop';
+const PARTICLE_LOOK: Readonly<Record<string, ParticleLook>> = {
+  '#E05A47': 'glow',
+  '#F2B705': 'glow',
+  'rgba(60,60,60,0.8)': 'smoke',
+  '#B8C4BE': 'smoke',
+  '#4CC9F0': 'drop'
+};
+
+const spriteCache = new Map<string, HTMLCanvasElement>();
+/** 粒の絵は色ごとに 1 度だけ描く */
+function particleSprite(color: string, look: ParticleLook): HTMLCanvasElement {
+  let c = spriteCache.get(color);
+  if (c) return c;
+  const n = 64;
+  const o = createOffscreen(n, n);
+  c = o.canvas;
+  const g = o.ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  if (look === 'drop') {
+    // 水しぶき：縁が明るく中が透ける、左上に照り
+    g.addColorStop(0, 'rgba(206,232,238,0.35)');
+    g.addColorStop(0.55, 'rgba(190,222,230,0.5)');
+    g.addColorStop(0.8, 'rgba(240,250,252,0.95)');
+    g.addColorStop(1, 'rgba(240,250,252,0)');
+  } else if (look === 'glow') {
+    g.addColorStop(0, '#fff2cf');
+    g.addColorStop(0.22, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+  } else {
+    o.ctx.fillStyle = color;
+    g.addColorStop(0, color);
+    g.addColorStop(look === 'smoke' ? 0.1 : 0.7, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+  }
+  o.ctx.fillStyle = g;
+  o.ctx.fillRect(0, 0, n, n);
+  if (look === 'drop') {
+    o.ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    o.ctx.beginPath();
+    o.ctx.arc(n * 0.36, n * 0.34, n * 0.08, 0, Math.PI * 2);
+    o.ctx.fill();
+  }
+  spriteCache.set(color, c);
+  return c;
 }
 
 /** '#RRGGBB' → rgba(…, a) */
