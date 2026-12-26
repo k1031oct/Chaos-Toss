@@ -1,6 +1,6 @@
 {
   "name": "chaos-toss",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "SURREAL SCHOOL LAB [02/06] - Crumpled paper toss through spatial-packet wind, updrafts and cardboard obstacles",
@@ -17,7 +17,12 @@
     "subtitle": "SURREAL SCHOOL PAPER TOSS",
     "taglineJa": "黒板スレート × 丸めた答案用紙 4D空間パケット気流トス",
     "storeUrl": "https://k1031oct.itch.io/chaos-toss",
-    "hashtags": ["ChaosToss", "SurrealSchoolLab", "indiegame", "gamedev"]
+    "hashtags": [
+      "ChaosToss",
+      "SurrealSchoolLab",
+      "indiegame",
+      "gamedev"
+    ]
   },
   "scripts": {
     "dev": "vite",
