@@ -1,10 +1,15 @@
-# CHAOS TOSS [SERIES 02/06]
+# CHAOS TOSS（SURREAL SCHOOL LAB シリーズ）
 
-SURREAL SCHOOL LAB シリーズ第2弾。紙を丸めて、風（扇風機）を読んで、シュールな学園の的へ投げ込む物理マイクロゲーム。
+紙を丸めて、風（扇風機）を読んで、シュールな学園の的へ投げ込む物理マイクロゲーム。
 
 - 仕様書: `02_企画仕様書_CHAOS_TOSS.md`（元のプロトタイプ: `prototype/`）
 - 技術: TypeScript + Vite + Canvas 2D（HUD・演出）+ Three.js（2.5D ワールド）+ Web Audio（音声ファイルなし）
 - 物理は固定 1/60 秒・乱数なしの決定論。`?replay=` で同じ投てきを再生できる
+
+## 現在の状態
+
+- itch.io で公開中（WEB 試遊版）
+- 最新の更新は 2026-12-26（背景の写実化を main にマージ）
 
 ## コマンド
 
